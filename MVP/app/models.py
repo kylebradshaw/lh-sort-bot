@@ -4,7 +4,7 @@ import ast
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SuiteName = Literal["small", "medium", "large"]
 Status = Literal["ok", "wrong_output", "error", "timeout", "skipped"]
@@ -16,6 +16,8 @@ class Error(BaseModel):
 
 
 class BotIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(
         default=None,
         max_length=80,
@@ -50,6 +52,8 @@ class BotCreated(Bot):
 
 
 class EvaluationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     suites: list[SuiteName] | None = Field(
         default=None,
         min_length=1,
