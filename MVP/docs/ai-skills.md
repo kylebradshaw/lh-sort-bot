@@ -36,9 +36,9 @@ Or install individually:
 
 ```bash
 npx skills add addyosmani/agent-skills --skill api-and-interface-design -a claude-code -y
+npx skills add wshobson/agents --skill fastapi-templates -a claude-code -y
 npx skills add addyosmani/agent-skills --skill documentation-and-adrs -a claude-code -y
 npx skills add github/awesome-copilot --skill excalidraw-diagram-generator -a claude-code -y
-npx skills add wshobson/agents --skill fastapi-templates -a claude-code -y
 npx skills add addyosmani/agent-skills --skill security-and-hardening -a claude-code -y
 ```
 
@@ -89,3 +89,8 @@ If you apply them, you still need to:
 result: The API review found four small fixes (reject unknown fields, add paging to lists, add Location headers, a name-drift test) and two README additions; the four fixes pass all tests in a scratch copy and your checkout is unchanged.
 
 ### 2. `fastapi-templates`
+
+NOOP
+
+### 3. `security-and-hardening`
+

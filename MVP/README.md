@@ -28,7 +28,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (40 tests, about 6 seconds):
+Run the tests (42 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -121,7 +121,7 @@ The page sends its test requests to the address you opened it on. Section 3 says
 | `GET` | `/evaluations/{id}` | none | no | `200` |
 | `GET` | `/health` | none | no | `200` |
 
-Every response carries `X-Request-ID`. Both `201` responses carry a `Location` header with the path of the new resource. The two list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
+Every response carries `X-Request-ID` and four security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Both `201` responses carry a `Location` header with the path of the new resource. The two list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
 
 ### OpenAPI document and interactive documentation
 
@@ -368,13 +368,16 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Bot crashes | Process isolation; recorded as `error` | Same |
 | Bot starts other processes or a fork bomb | The harness sets the process limit to 0, so `fork` and `subprocess` fail (on Linux this also stops new threads); the process group is killed after every case as a second line | PID namespace; destroy the sandbox after the run |
 | A web page open in the developer's browser calls the local API (DNS rebinding or a cross-site request) and submits code | `Host` allow-list and an exact same-origin check on `Origin` | Authentication on every route |
+| Another site frames `/scalar`, which shares the API's origin, and tricks a click on **Send** | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every response; `Cache-Control: no-store` keeps the edit token out of caches | Same, plus a full Content Security Policy |
 | Bot reads server secrets from the environment | The subprocess gets an empty environment apart from `PATH` | Worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user |
 | Bot uses the network | Not defended | No network interface in the sandbox |
 | Bot forges its own time (it shares a process with the harness) | Not defended; `wall_ms` is the cross-check | Time the bot from outside its process |
+| Bot forges the rest of the harness header to flood the log or the stored result | Only the four limit names the harness sets reach the log; a type name is cut to 40 characters | Read results from outside the bot's process |
 | Someone overwrites or deletes another person's bot | Edit token | Accounts, sessions, audit log |
 | Someone floods the single evaluator | `503` with `Retry-After`; no rate limit | Queue, quotas, rate limits |
 | Oversized or malformed submissions | 100 KB limit counted in bytes, UTF-8 and syntax checks | Same, plus a body limit at the proxy |
+| Bots and evaluations fill server memory | Not defended: every bot and evaluation stays in memory until a restart, with no cap on the count, and any local caller can create more; a restart clears them | A database with retention limits and per-user quotas |
 
 In production the API would only store bots and queue jobs. Workers on separate hosts would run each bot in a throwaway container or microVM (gVisor, Firecracker) with no network, a read-only file system, an unprivileged user and cgroup limits.
 
@@ -413,7 +416,7 @@ app/
   main.py           routes only; handlers call the store or the evaluator
   models.py         Pydantic models and the source check
   store.py          in-memory Store with its lock, id counters, name generator
-  auth.py           edit token: create, hash, verify; the require_owner dependency; the local-only guard
+  auth.py           edit token: create, hash, verify; the require_owner dependency; the local-only guard; the security headers
   suite.py          input files, expected output, sorted() baselines
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
@@ -425,7 +428,7 @@ data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
 start.sh            starts the development server; x or Ctrl+C stops it
 docs/               openapi.json (exported OpenAPI document), scalar.png
-tests/              40 tests through the HTTP API, with real subprocesses and no mocks
+tests/              42 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.

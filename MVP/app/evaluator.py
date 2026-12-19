@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from .config import Settings
+from .harness import LIMITS
 from .models import STATUSES, CaseResult, Evaluation, SuiteSummary, Summary
 from .observability import log_event
 from .store import Store
@@ -164,6 +165,8 @@ class Evaluator:
             detail = self._stderr_tail(err_path) or f"the bot process ended with code {process.returncode}"
             return self._result(case, "error", wall_ms=wall_ms, detail=detail)
 
+        # The bot shares a process with the harness and can write this header itself, so it is
+        # not trusted: only known limit names reach the log, and the type name is cut short.
         header, _, payload = out_path.read_bytes().partition(b"\n")
         try:
             elapsed_text, kind, skipped = header.decode("ascii").split(" ")
@@ -176,7 +179,7 @@ class Evaluator:
         if kind == "none":
             reason = "sort() returned None; return the sorted list"
         elif kind != "list":
-            reason = f"sort() returned {kind.removeprefix('other:')}; return a list"
+            reason = f"sort() returned {kind.removeprefix('other:')[:40]}; return a list"
         elif payload != case.expected:
             reason = _mismatch_reason(payload, case.expected)
         else:
@@ -214,6 +217,6 @@ class Evaluator:
 
     def _warn_skipped_limits(self, skipped: str) -> None:
         for name in skipped.split(","):
-            if name != "-" and name not in self._warned_limits:
+            if name in LIMITS and name not in self._warned_limits:
                 self._warned_limits.add(name)
                 log_event("limit_not_enforced", level=logging.WARNING, limit=name, platform=sys.platform)

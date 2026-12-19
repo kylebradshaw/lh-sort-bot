@@ -1,4 +1,4 @@
-"""Per-bot edit tokens, and the local-only guard.
+"""Per-bot edit tokens, the local-only guard, and the security headers.
 
 The token proves ownership of one bot; it does not identify a person.
 """
@@ -15,6 +15,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .models import BotId
 
 _bearer = HTTPBearer(auto_error=False, description="The edit_token returned by POST /bots")
+
+# No other site may frame these pages: /scalar shares an origin with the API, so a framed copy
+# would pass the Origin check. no-store keeps the edit token out of any cache.
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+}
 
 
 def hash_token(token: str) -> str:
@@ -63,3 +72,13 @@ def install_local_only(app: FastAPI, allowed_hosts: tuple[str, ...]) -> None:
         return await call_next(request)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
+
+
+def install_security_headers(app: FastAPI) -> None:
+    """Add SECURITY_HEADERS to every response. Install it last, so refused and failed requests get them too."""
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        return response

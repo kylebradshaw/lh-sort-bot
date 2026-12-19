@@ -96,6 +96,25 @@ def test_requests_from_other_hosts_and_origins_are_refused(client):
     assert client.app.state.store.counts() == (1, 0)
 
 
+def test_every_response_carries_the_security_headers(client, monkeypatch):
+    def explode():
+        raise RuntimeError("secret internal detail")
+
+    responses = [
+        client.get("/health"),
+        client.get("/scalar"),
+        client.get("/bots/9"),
+        client.get("/health", headers={"Host": "evil.example"}),
+        client.post("/bots", json={"source": BUILTIN}, headers={"Origin": "https://evil.example"}),
+    ]
+    monkeypatch.setattr(client.app.state.store, "list_bots", explode)
+    responses.append(client.get("/bots"))
+    assert [response.status_code for response in responses] == [200, 200, 404, 400, 403, 500]
+    for response in responses:
+        for name, value in auth.SECURITY_HEADERS.items():
+            assert response.headers[name] == value
+
+
 def test_openapi_document_describes_the_api(client):
     document = client.get("/openapi.json").json()
     assert document["info"]["title"] == "Sort Bot Evaluation API"

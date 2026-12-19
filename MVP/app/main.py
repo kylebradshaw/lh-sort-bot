@@ -38,7 +38,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = store
     app.state.evaluator = evaluator
     auth.install_local_only(app, settings.allowed_hosts)
-    observability.install(app)  # added last, so it is outermost and logs refused requests too
+    observability.install(app)  # added after the guard, so it logs refused requests too
+    auth.install_security_headers(app)  # added last, so it is outermost and covers every response
     docs.install(app)
 
     def valid_source(body: BotIn) -> str:

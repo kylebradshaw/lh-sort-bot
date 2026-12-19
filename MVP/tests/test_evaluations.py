@@ -2,6 +2,7 @@ import logging
 import threading
 import time
 
+from app.harness import LIMITS
 from conftest import BROKEN, BUILTIN, create, evaluate
 
 
@@ -146,3 +147,24 @@ def test_bot_cannot_start_another_process(client):
     bot, _ = create(client, source=source)
     case = evaluate(client, bot["id"])["results"][0]
     assert case["status"] == "error" and "Error" in case["detail"]
+
+
+def test_a_forged_harness_header_cannot_flood_the_log_or_the_result(client, caplog):
+    # The bot shares a process with the harness and can write its own header to the result file (fd 3).
+    names = ",".join(f"FAKE{i}" for i in range(500))
+    forge_limits = (
+        "import os\n\ndef sort(arr):\n"
+        f"    os.write(3, b'1 list \\x1b[2J{names}\\n' + ','.join(map(str, sorted(arr))).encode())\n"
+        "    os._exit(0)\n"
+    )
+    with caplog.at_level(logging.WARNING, logger="sortbot"):
+        bot, _ = create(client, source=forge_limits)
+        case = evaluate(client, bot["id"])["results"][0]
+    assert case["status"] == "ok" and case["time_ms"] == 0.000001  # the forged header was read
+    assert not any("FAKE" in line or "\x1b" in line for line in caplog.messages)
+    assert client.app.state.evaluator._warned_limits <= set(LIMITS)
+
+    forge_kind = "import os\n\ndef sort(arr):\n    os.write(3, b'1 ' + b'A' * 100_000 + b' -\\n')\n    os._exit(0)\n"
+    bot, _ = create(client, source=forge_kind)
+    detail = evaluate(client, bot["id"])["results"][0]["detail"]
+    assert detail == "sort() returned " + "A" * 40 + "; return a list"
