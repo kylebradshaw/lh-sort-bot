@@ -21,10 +21,10 @@ Or do the same steps by hand, without auto-restart:
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app
+uvicorn app.main:create_app --factory
 ```
 
-The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API documentation is at `http://127.0.0.1:8000/scalar` (Scalar) and `http://127.0.0.1:8000/docs` (Swagger UI).
+`--factory` tells uvicorn to call `create_app()` to build the app. `app.main` has no module-level `app`, so importing it (as the tests and the OpenAPI export do) does not load the input files. The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API documentation is at `http://127.0.0.1:8000/scalar` (Scalar) and `http://127.0.0.1:8000/docs` (Swagger UI).
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
@@ -428,7 +428,7 @@ docs/               openapi.json (exported OpenAPI document), scalar.png
 tests/              40 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
-`create_app(settings)` builds an app from a `Settings` object. The tests use it to run with tiny inputs and short limits.
+`create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.
 
 ## 7. What I'd do next
 

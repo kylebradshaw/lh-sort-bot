@@ -1,4 +1,8 @@
-"""Routes only. Handlers are plain def, so FastAPI runs them in its threadpool."""
+"""Routes only. Handlers are plain def, so FastAPI runs them in its threadpool.
+
+There is no module-level app: uvicorn calls create_app() itself, started with
+`uvicorn app.main:create_app --factory`.
+"""
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 
@@ -164,6 +168,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return app
-
-
-app = create_app()

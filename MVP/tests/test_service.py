@@ -122,7 +122,7 @@ def test_documentation_pages_are_served(client):
     assert client.get("/redoc").status_code == 200
 
 
-def test_committed_openapi_file_is_current():
+def test_committed_openapi_file_is_current(client):
     from app.export_openapi import OPENAPI_FILE, openapi_text
 
-    assert OPENAPI_FILE.read_text(encoding="utf-8") == openapi_text(), "run: python -m app.export_openapi"
+    assert OPENAPI_FILE.read_text(encoding="utf-8") == openapi_text(client.app), "run: python -m app.export_openapi"

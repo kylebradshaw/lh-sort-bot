@@ -5,7 +5,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 ## Commands
 
 - Set up: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
-- Run: `./start.sh` (sets up `.venv`, reloads on change, `x` or Ctrl+C stops it) or `.venv/bin/uvicorn app.main:app` (one worker only)
+- Run: `./start.sh` (sets up `.venv`, reloads on change, `x` or Ctrl+C stops it) or `.venv/bin/uvicorn app.main:create_app --factory` (one worker only; there is no module-level `app`)
 - Test: `.venv/bin/pytest -q` (40 tests, about 6 seconds)
 - OpenAPI export: `.venv/bin/python -m app.export_openapi` after any change to a route or model; a test fails when `docs/openapi.json` is out of date
 
