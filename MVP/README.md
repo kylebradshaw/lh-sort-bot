@@ -409,4 +409,4 @@ tests/              37 tests through the HTTP API, with real subprocesses and no
 
 ## 8. AI tools used
 
-I used Claude Code (Anthropic) through the whole task: to challenge and refine the design plan, to work review feedback from two colleagues into that plan, and to write the code, the tests and this README from the plan. I made the design decisions, and I ran the service and the tests. The example responses and timings in this README come from real runs.
+I used Claude Code (Anthropic) through the whole task: to challenge and refine the design plan, to work review feedback from two colleagues into that plan, and to write the code, the tests and this README from the plan. I leveraged Gemini Neon to consult with for skills auditing of the codebase. I made the design decisions, and I ran the service and the tests. The example responses and timings in this README come from real runs.

@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "api-and-interface-design": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "computedHash": "f8cb4ee59fe787bf94bfe40086ca4652d3cb738e16805d10acca2da3b80a001e",
+      "skillPath": "skills/api-and-interface-design/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "documentation-and-adrs": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "computedHash": "893023c3ae9f2092950fdf39344a43bfb245f86018af312c86b0db0d8878762d",
+      "skillPath": "skills/documentation-and-adrs/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "excalidraw-diagram-generator": {
+      "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+      "computedHash": "92f0577c08dede6615ec5c9260aae9a41ded67803f1591425601488654f8a890",
+      "skillPath": "skills/excalidraw-diagram-generator/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "fastapi-templates": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "ff45d61c054d67cf62da1b1ce0107ac8185cf5061e80bbf38ac6156f4a5d0542",
+      "skillPath": "plugins/api-scaffolding/skills/fastapi-templates/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "security-and-hardening": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "computedHash": "30f4b2984e65686deceaad03db83eb928a2b1ba254609d3a89832bdddf8f4b7c",
+      "skillPath": "skills/security-and-hardening/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
