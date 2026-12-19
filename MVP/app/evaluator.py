@@ -97,8 +97,11 @@ class Evaluator:
                 cases=summary.cases,
                 passed=summary.passed,
                 score=summary.score,
+                wrong_output=summary.by_status["wrong_output"],
+                error=summary.by_status["error"],
+                timeout=summary.by_status["timeout"],
+                skipped=summary.by_status["skipped"],
                 duration_ms=round((time.monotonic() - started) * 1000, 1),
-                **{status: count for status, count in summary.by_status.items() if count and status != "ok"},
             )
         finally:
             self.lock.release()

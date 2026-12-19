@@ -63,13 +63,9 @@ class Store:
             bot = self._bots.get(bot_id)
             if bot is None:
                 return None
+            version = bot.version + 1 if source != bot.source else bot.version
             updated = bot.model_copy(
-                update={
-                    "name": name or bot.name,
-                    "source": source,
-                    "version": bot.version + (source != bot.source),
-                    "updated_at": _now(),
-                }
+                update={"name": name or bot.name, "source": source, "version": version, "updated_at": _now()}
             )
             self._bots[bot_id] = updated
             return updated.model_copy()

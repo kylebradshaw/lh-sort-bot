@@ -38,10 +38,10 @@ Environment variables:
 The server writes one `key=value` log line per request and per evaluation. Each line carries the request id that the client also gets in the `X-Request-ID` header:
 
 ```text
-2026-12-19 15:11:26,546 INFO bot_created bot_id=1 bot_version=1 request_id=43eed595f174
-2026-12-19 15:11:26,564 INFO evaluation_start bot_id=1 bot_version=1 suites=small request_id=90ee224236d8
-2026-12-19 15:11:27,335 INFO evaluation_end bot_id=1 bot_version=1 cases=19 passed=19 score=1.436 duration_ms=771.0 request_id=90ee224236d8
-2026-12-19 15:11:27,336 INFO request method=POST path=/bots/1/evaluations status=201 duration_ms=772.8 request_id=90ee224236d8
+2026-12-19 15:21:47,385 INFO bot_created bot_id=1 bot_version=1 request_id=46abade02eb1
+2026-12-19 15:21:47,400 INFO evaluation_start bot_id=1 bot_version=1 suites=small request_id=458d754fd161
+2026-12-19 15:21:48,177 INFO evaluation_end bot_id=1 bot_version=1 cases=19 passed=19 score=1.559 wrong_output=0 error=0 timeout=0 skipped=0 duration_ms=776.9 request_id=458d754fd161
+2026-12-19 15:21:48,178 INFO request method=POST path=/bots/1/evaluations status=201 duration_ms=779.1 request_id=458d754fd161
 ```
 
 The server never logs bot source, edit tokens or the `Authorization` header.

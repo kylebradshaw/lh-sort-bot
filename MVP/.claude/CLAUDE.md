@@ -10,6 +10,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 
 ## Conventions
 
+- The owner must be able to change any file live in an interview. Favor simple, readable modules over abstractions: plain functions and small classes, no metaprogramming, no clever one-liners, no new layers or base classes. If a change needs a new idea to read it, pick the plainer version.
 - Handlers in `app/main.py` are plain `def` and only call the store or the evaluator.
 - All shared state lives in `Store` behind its lock. Never hold that lock across a subprocess call.
 - `app/harness.py` uses the standard library only; it runs with `python -I`.

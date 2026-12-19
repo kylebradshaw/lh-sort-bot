@@ -71,8 +71,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/bots/{bot_id}/evaluations", status_code=201, response_model=Evaluation)
     def create_evaluation(bot_id: int, body: EvaluationIn | None = None):
-        requested = set(body.suites) if body and body.suites else set(SUITE_NAMES)
-        suites = [name for name in SUITE_NAMES if name in requested]
+        if body and body.suites:
+            suites = [name for name in SUITE_NAMES if name in body.suites]
+        else:
+            suites = list(SUITE_NAMES)
         try:
             evaluation = evaluator.run(bot_id, suites)
         except EvaluatorBusy:
@@ -113,9 +115,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-def __getattr__(name: str):
-    """Build `app` on first use, so `uvicorn app.main:app` works and importing create_app stays cheap."""
-    if name == "app":
-        globals()["app"] = create_app()
-        return globals()["app"]
-    raise AttributeError(name)
+app = create_app()

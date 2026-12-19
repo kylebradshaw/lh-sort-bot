@@ -33,7 +33,9 @@ def client(make_client):
 
 def create(client, source=BUILTIN, name=None):
     """Create a bot and return (bot, auth headers)."""
-    body = {"source": source} | ({"name": name} if name else {})
+    body = {"source": source}
+    if name:
+        body["name"] = name
     response = client.post("/bots", json=body)
     assert response.status_code == 201, response.text
     bot = response.json()

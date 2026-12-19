@@ -18,7 +18,9 @@ class BotIn(BaseModel):
     @field_validator("name")
     @classmethod
     def blank_name_means_none(cls, value: str | None) -> str | None:
-        return (value or "").strip() or None
+        if value is None or not value.strip():
+            return None
+        return value.strip()
 
 
 class Bot(BaseModel):
