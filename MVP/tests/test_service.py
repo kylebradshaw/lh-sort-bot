@@ -83,5 +83,7 @@ def test_requests_from_other_hosts_and_origins_are_refused(client):
     cross_site = client.post("/bots", json=body, headers={"Origin": "https://evil.example"})
     assert cross_site.status_code == 403
     assert client.post("/bots", json=body, headers={"Origin": "null"}).status_code == 403
-    assert client.post("/bots", json=body, headers={"Origin": "http://localhost:8000"}).status_code == 201
+    for other_origin in ("http://localhost:3000", "https://localhost", "http://localhost.evil.example", "http://127.0.0.1"):
+        assert client.post("/bots", json=body, headers={"Origin": other_origin}).status_code == 403
+    assert client.post("/bots", json=body, headers={"Origin": "http://localhost"}).status_code == 201
     assert client.app.state.store.counts() == (1, 0)

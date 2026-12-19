@@ -6,7 +6,6 @@ The token proves ownership of one bot; it does not identify a person.
 import hashlib
 import hmac
 import secrets
-from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -47,14 +46,17 @@ def require_owner(
 def install_local_only(app: FastAPI, allowed_hosts: tuple[str, ...]) -> None:
     """Refuse requests a web page could send to this server from a browser on the same machine.
 
-    The Host allow-list stops DNS rebinding. The Origin check stops cross-site requests;
-    browsers add Origin to them, and curl and other API clients do not send it.
+    The Host allow-list stops DNS rebinding. The Origin check stops cross-site requests:
+    browsers add Origin to them, and it must be exactly the scheme, host and port this
+    request was sent to. A page on another localhost port is another origin and is refused.
+    curl and other API clients do not send Origin.
     """
 
     @app.middleware("http")
     async def same_origin_only(request: Request, call_next):
         origin = request.headers.get("origin")
-        if origin is not None and urlsplit(origin).hostname not in allowed_hosts:
+        own_origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
+        if origin is not None and origin.lower() != own_origin.lower():
             return JSONResponse(status_code=403, content={"detail": "Cross-origin requests are not allowed"})
         return await call_next(request)
 

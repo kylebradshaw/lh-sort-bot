@@ -111,7 +111,7 @@ Every response carries `X-Request-ID`.
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
 | `Host` header not in the allow-list | `400` |
-| `Origin` header from another site | `403` |
+| `Origin` header that is not this server's own origin (scheme, host and port) | `403` |
 | Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
 
 ### Create a bot
@@ -301,7 +301,7 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Memory or disk exhaustion | Address-space and file-size limits; macOS does not enforce the memory limit, and the server logs that | cgroup limits |
 | Bot crashes | Process isolation; recorded as `error` | Same |
 | Bot starts other processes or a fork bomb | The harness sets the process limit to 0, so `fork` and `subprocess` fail (on Linux this also stops new threads); the process group is killed after every case as a second line | PID namespace; destroy the sandbox after the run |
-| A web page open in the developer's browser calls the local API (DNS rebinding or a cross-site request) and submits code | `Host` allow-list and `Origin` check | Authentication on every route |
+| A web page open in the developer's browser calls the local API (DNS rebinding or a cross-site request) and submits code | `Host` allow-list and an exact same-origin check on `Origin` | Authentication on every route |
 | Bot reads server secrets from the environment | The subprocess gets an empty environment apart from `PATH` | Worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user |
 | Bot uses the network | Not defended | No network interface in the sandbox |
