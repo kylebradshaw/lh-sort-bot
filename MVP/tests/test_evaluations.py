@@ -139,3 +139,10 @@ def test_evaluation_is_logged_without_source_or_token(client, caplog):
     assert f"bot_id={bot['id']}" in end and "wrong_output=3" in end and f"request_id={request_id}" in end
     assert any(line.startswith("case_failed") for line in caplog.messages)
     assert secret_marker not in caplog.text and bot["edit_token"] not in caplog.text
+
+
+def test_bot_cannot_start_another_process(client):
+    source = "import os\n\ndef sort(arr):\n    if os.fork() == 0:\n        os._exit(0)\n    return sorted(arr)\n"
+    bot, _ = create(client, source=source)
+    case = evaluate(client, bot["id"])["results"][0]
+    assert case["status"] == "error" and "Error" in case["detail"]

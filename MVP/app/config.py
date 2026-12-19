@@ -18,6 +18,9 @@ class Settings:
     case_timeout_s: float = field(default_factory=lambda: float(_env("SORTBOT_CASE_TIMEOUT_S", "5")))
     budget_s: float = field(default_factory=lambda: float(_env("SORTBOT_BUDGET_S", "60")))
     log_level: str = field(default_factory=lambda: _env("SORTBOT_LOG_LEVEL", "INFO"))
+    allowed_hosts: tuple[str, ...] = field(
+        default_factory=lambda: tuple(_env("SORTBOT_ALLOWED_HOSTS", "localhost,127.0.0.1").split(","))
+    )
     max_source_bytes: int = 100_000
     memory_limit_mb: int = 1_024
     max_output_bytes: int = 16_000_000

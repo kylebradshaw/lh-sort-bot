@@ -5,7 +5,7 @@ from app import auth
 from app.evaluator import geometric_mean, summarize
 from app.models import CaseResult
 from app.store import Store, random_name
-from conftest import create
+from conftest import BUILTIN, create
 
 
 def test_every_response_has_a_request_id(client):
@@ -74,3 +74,14 @@ def test_token_hash_and_verify():
     assert auth.verify_token(token, token_hash)
     assert not auth.verify_token(token + "x", token_hash)
     assert not auth.verify_token("caf\u00e9", token_hash)
+
+
+def test_requests_from_other_hosts_and_origins_are_refused(client):
+    body = {"source": BUILTIN}
+    rebound = client.post("/bots", json=body, headers={"Host": "evil.example"})
+    assert rebound.status_code == 400 and rebound.headers["X-Request-ID"]
+    cross_site = client.post("/bots", json=body, headers={"Origin": "https://evil.example"})
+    assert cross_site.status_code == 403
+    assert client.post("/bots", json=body, headers={"Origin": "null"}).status_code == 403
+    assert client.post("/bots", json=body, headers={"Origin": "http://localhost:8000"}).status_code == 201
+    assert client.app.state.store.counts() == (1, 0)

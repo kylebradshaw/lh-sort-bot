@@ -1,11 +1,17 @@
-"""Per-bot edit tokens. The token proves ownership of one bot; it does not identify a person."""
+"""Per-bot edit tokens, and the local-only guard.
+
+The token proves ownership of one bot; it does not identify a person.
+"""
 
 import hashlib
 import hmac
 import secrets
+from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 _bearer = HTTPBearer(auto_error=False, description="The edit_token returned by POST /bots")
 
@@ -36,3 +42,20 @@ def require_owner(
         raise HTTPException(401, "Edit token required", headers={"WWW-Authenticate": "Bearer"})
     if not verify_token(credentials.credentials, token_hash):
         raise HTTPException(403, "Wrong edit token for this bot")
+
+
+def install_local_only(app: FastAPI, allowed_hosts: tuple[str, ...]) -> None:
+    """Refuse requests a web page could send to this server from a browser on the same machine.
+
+    The Host allow-list stops DNS rebinding. The Origin check stops cross-site requests;
+    browsers add Origin to them, and curl and other API clients do not send it.
+    """
+
+    @app.middleware("http")
+    async def same_origin_only(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if origin is not None and urlsplit(origin).hostname not in allowed_hosts:
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin requests are not allowed"})
+        return await call_next(request)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))

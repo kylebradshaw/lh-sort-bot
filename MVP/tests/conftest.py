@@ -21,7 +21,7 @@ def make_client(tmp_path):
     base = Settings(data_dir=tmp_path, case_timeout_s=0.5, budget_s=2, log_level="INFO", baseline_repeats=1)
 
     def build(**overrides) -> TestClient:
-        return TestClient(create_app(dataclasses.replace(base, **overrides)))
+        return TestClient(create_app(dataclasses.replace(base, **overrides)), base_url="http://localhost")
 
     return build
 

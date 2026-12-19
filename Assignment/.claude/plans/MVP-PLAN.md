@@ -108,7 +108,7 @@ Encoding follows the "byte sandwich": decode bytes at the edge, work with `str` 
 - Command: `sys.executable -I harness.py <bot path>`. `-I` ignores `PYTHON*` environment variables and the user site directory, and keeps the working directory off `sys.path`. The harness loads the bot by path with `importlib`.
 - `env` holds only what the interpreter needs, so server secrets in the environment do not reach bot code. `cwd` is the per-evaluation temporary directory.
 - `start_new_session=True` puts the run in its own process group. On timeout the server kills the group, so children the bot started die too.
-- The harness calls `resource.setrlimit` before it imports the bot: CPU seconds (`case_timeout_s` plus 1), address space (`memory_limit_mb`), and file size (`max_output_bytes`). A non-root process cannot raise a hard limit again. Limits are set in the harness and not through `preexec_fn`, which is unsafe in a threaded server. Any limit the platform refuses is skipped and logged once; macOS does not enforce the address-space limit reliably.
+- The harness calls `resource.setrlimit` before it imports the bot: CPU seconds (`case_timeout_s` plus 1), address space (`memory_limit_mb`), file size (`max_output_bytes`), and a process count of 0 so the bot cannot fork. A non-root process cannot raise a hard limit again. Limits are set in the harness and not through `preexec_fn`, which is unsafe in a threaded server. Any limit the platform refuses is skipped and logged once; macOS does not enforce the address-space limit reliably.
 - stdout and stderr go to files in the temporary directory, not pipes. The file-size limit caps them, the server reads the result and only the stderr tail, and there is no pipe deadlock.
 - A case that hits a limit is an `error` or a `timeout` for that case. It is never a server failure.
 
@@ -130,11 +130,11 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Infinite loop or slow bot | Per-case timeout, CPU limit, evaluation budget | Same, enforced by the sandbox |
 | Memory or disk exhaustion | Address-space and file-size limits (best effort on macOS) | cgroup limits |
 | Bot crashes | Process isolation; recorded as `error` | Same |
-| Bot leaves child processes behind | Process group killed on timeout; a child that starts its own session escapes | PID namespace; the whole sandbox is destroyed after the run |
+| Bot starts other processes or a fork bomb | Process limit of 0 set by the harness; process group killed after every case | PID namespace; the whole sandbox is destroyed after the run |
+| A web page in the developer's browser calls the local API (DNS rebinding, cross-site request) | `Host` allow-list and `Origin` check | Authentication on every route |
 | Bot reads server secrets from the environment | Scrubbed `env` | Separate worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user, empty scratch directory |
 | Bot uses the network | Not defended | No network interface in the sandbox |
-| Fork bomb | Not defended | Process count limit in the sandbox |
 | Bot forges its own time: it shares a process with the harness, so it can patch the clock or print a fake result and exit | Not defended; `wall_ms`, measured by the server, is the cross-check a human can read | Time from outside the bot's process and reject results where `time_ms` and `wall_ms` disagree |
 | Someone overwrites or deletes another person's bot | Edit token (decision 19) | Accounts, sessions, audit log |
 | Someone floods the single evaluator | `503` with `Retry-After`; no rate limit | Queue, per-user quotas, rate limits |
@@ -267,6 +267,7 @@ Fields of the `Settings` dataclass in `config.py`.
 | `case_timeout_s` | 5 | `SORTBOT_CASE_TIMEOUT_S` |
 | `budget_s` | 60 | `SORTBOT_BUDGET_S` |
 | `log_level` | `INFO` | `SORTBOT_LOG_LEVEL` |
+| `allowed_hosts` | `localhost`, `127.0.0.1` | `SORTBOT_ALLOWED_HOSTS` |
 | `max_source_bytes` | 100,000 | none |
 | `memory_limit_mb` | 1,024 | none |
 | `max_output_bytes` | 16,000,000 | none |

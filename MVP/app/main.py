@@ -26,7 +26,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.store = store
     app.state.evaluator = evaluator
-    observability.install(app)
+    auth.install_local_only(app, settings.allowed_hosts)
+    observability.install(app)  # added last, so it is outermost and logs refused requests too
 
     def valid_source(body: BotIn) -> str:
         problem = check_source(body.source, settings.max_source_bytes)

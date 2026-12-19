@@ -19,7 +19,7 @@ The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, be
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (32 tests, about 6 seconds):
+Run the tests (34 tests, about 6 seconds):
 
 ```bash
 pytest -q
@@ -33,6 +33,7 @@ Environment variables:
 | `SORTBOT_CASE_TIMEOUT_S` | `5` | Time limit for one input case |
 | `SORTBOT_BUDGET_S` | `60` | Time budget for one evaluation; cases after that are `skipped` |
 | `SORTBOT_LOG_LEVEL` | `INFO` | Log level |
+| `SORTBOT_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host names the server answers to |
 
 The server writes one `key=value` log line per request and per evaluation. Each line carries the request id that the client also gets in the `X-Request-ID` header:
 
@@ -109,6 +110,8 @@ Every response carries `X-Request-ID`.
 | Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
+| `Host` header not in the allow-list | `400` |
+| `Origin` header from another site | `403` |
 | Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
 
 ### Create a bot
@@ -297,11 +300,11 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Endless loop or slow bot | Case timeout, CPU limit, evaluation budget | Same, enforced by the sandbox |
 | Memory or disk exhaustion | Address-space and file-size limits; macOS does not enforce the memory limit, and the server logs that | cgroup limits |
 | Bot crashes | Process isolation; recorded as `error` | Same |
-| Bot leaves child processes behind | The process group is killed after every case; a child that starts its own session escapes | PID namespace; destroy the sandbox after the run |
+| Bot starts other processes or a fork bomb | The harness sets the process limit to 0, so `fork` and `subprocess` fail (on Linux this also stops new threads); the process group is killed after every case as a second line | PID namespace; destroy the sandbox after the run |
+| A web page open in the developer's browser calls the local API (DNS rebinding or a cross-site request) and submits code | `Host` allow-list and `Origin` check | Authentication on every route |
 | Bot reads server secrets from the environment | The subprocess gets an empty environment apart from `PATH` | Worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user |
 | Bot uses the network | Not defended | No network interface in the sandbox |
-| Fork bomb | Not defended | Process count limit |
 | Bot forges its own time (it shares a process with the harness) | Not defended; `wall_ms` is the cross-check | Time the bot from outside its process |
 | Someone overwrites or deletes another person's bot | Edit token | Accounts, sessions, audit log |
 | Someone floods the single evaluator | `503` with `Retry-After`; no rate limit | Queue, quotas, rate limits |
@@ -330,7 +333,7 @@ In production the API would only store bots and queue jobs. Workers on separate 
 | Errors | FastAPI's default shapes; validation errors do not echo the input | Already in the OpenAPI schema; a 100 KB source is not sent back | A custom error envelope |
 | Observability | Standard `logging`, request ids, `/health` | A service that runs strangers' code needs a record of who ran what | Metrics and tracing (later) |
 
-Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) made FastAPI's default validation handler fail with a `500`, so the service has its own handler and a test for it. Limits are set inside the harness and not with `preexec_fn`, which Python documents as unsafe in a threaded program.
+Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) made FastAPI's default validation handler fail with a `500`, so the service has its own handler and a test for it. Limits are set inside the harness and not with `preexec_fn`, which Python documents as unsafe in a threaded program. A local-only server is still reachable from the browser on the same machine, so the service checks `Host` and `Origin`.
 
 ### Code layout
 
@@ -339,7 +342,7 @@ app/
   main.py           routes only; handlers call the store or the evaluator
   models.py         Pydantic models and the source check
   store.py          in-memory Store with its lock, id counters, name generator
-  auth.py           edit token: create, hash, verify; the require_owner dependency
+  auth.py           edit token: create, hash, verify; the require_owner dependency; the local-only guard
   suite.py          input files, expected output, sorted() baselines
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
@@ -347,7 +350,7 @@ app/
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
-tests/              32 tests through the HTTP API, with real subprocesses and no mocks
+tests/              34 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. The tests use it to run with tiny inputs and short limits.

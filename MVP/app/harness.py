@@ -1,6 +1,6 @@
 """Runs one bot on one input. This is the only code that shares a process with bot code.
 
-Usage: python -I harness.py <bot path> <cpu seconds> <memory bytes> <max file bytes>
+Usage: python -I harness.py <bot path> <cpu seconds> <memory bytes> <max file bytes> <max processes>
 stdin:  one line of comma-separated integers
 stdout: "<elapsed ns> <kind> <skipped limits>" on the first line, then the sorted values
         kind is "list", "none" or "other:<type name>"
@@ -13,7 +13,7 @@ import os
 import sys
 import time
 
-LIMITS = ("RLIMIT_CPU", "RLIMIT_AS", "RLIMIT_FSIZE")
+LIMITS = ("RLIMIT_CPU", "RLIMIT_AS", "RLIMIT_FSIZE", "RLIMIT_NPROC")
 
 
 def set_limits(values: list[int]) -> list[str]:
@@ -42,7 +42,7 @@ def fail(message: str) -> None:
 
 def main() -> None:
     bot_path = sys.argv[1]
-    skipped = set_limits([int(arg) for arg in sys.argv[2:5]])
+    skipped = set_limits([int(arg) for arg in sys.argv[2:6]])
 
     # Keep a private handle on the real stdout, then point fd 1 at stderr so that
     # print() in bot code cannot corrupt the result.

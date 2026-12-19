@@ -6,7 +6,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 
 - Set up: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - Run: `.venv/bin/uvicorn app.main:app` (one worker only)
-- Test: `.venv/bin/pytest -q` (32 tests, about 6 seconds)
+- Test: `.venv/bin/pytest -q` (34 tests, about 6 seconds)
 
 ## Conventions
 

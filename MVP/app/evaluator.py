@@ -131,6 +131,7 @@ class Evaluator:
             str(math.ceil(settings.case_timeout_s) + 1),
             str(settings.memory_limit_mb * 1024 * 1024),
             str(settings.max_output_bytes),
+            "0",  # no new processes: the bot cannot fork or start a program
         ]
         out_path, err_path = workdir / "stdout", workdir / "stderr"
         timed_out = False
