@@ -8,6 +8,15 @@ A small backend where users submit Python sort bots and the server times them ag
 
 You need Python 3.11 or later on macOS or Linux. I developed and tested it on Python 3.14 and 3.15 on macOS.
 
+The quick way is the start script. On the first run it creates `.venv` and installs the dependencies. Then it starts the server and restarts it when a file in `app/` changes. Press `x` or `Ctrl+C` to stop it. A restart clears all bots and evaluations, because they live in memory.
+
+```bash
+./start.sh            # http://127.0.0.1:8000
+PORT=9000 ./start.sh  # another port
+```
+
+Or do the same steps by hand, without auto-restart:
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -22,7 +31,7 @@ Run one worker only (the default). The bot store and the evaluation lock live in
 Run the tests (37 tests, about 6 seconds):
 
 ```bash
-pytest -q
+.venv/bin/pytest -q
 ```
 
 Environment variables:
@@ -388,6 +397,7 @@ app/
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
+start.sh            starts the development server; x or Ctrl+C stops it
 docs/               openapi.json (exported OpenAPI document), scalar.png
 tests/              37 tests through the HTTP API, with real subprocesses and no mocks
 ```
