@@ -50,6 +50,7 @@ class Store:
             return bot.model_copy() if bot else None
 
     def list_bots(self) -> list[Bot]:
+        """Oldest first."""
         with self._lock:
             return [bot.model_copy() for bot in self._bots.values()]
 
@@ -105,7 +106,7 @@ class Store:
             return evaluation.model_copy() if evaluation else None
 
     def list_evaluations(self, bot_id: int) -> list[Evaluation] | None:
-        """Evaluations for one bot, or None if the bot does not exist."""
+        """Evaluations for one bot, oldest first, or None if the bot does not exist."""
         with self._lock:
             if bot_id not in self._bots:
                 return None

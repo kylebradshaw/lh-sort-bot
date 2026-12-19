@@ -8,6 +8,21 @@ def test_create_get_list(client):
     assert [b["id"] for b in client.get("/bots").json()] == [1]
 
 
+def test_create_responses_give_the_new_resource_location(client):
+    assert client.post("/bots", json={"source": BUILTIN}).headers["Location"] == "/bots/1"
+    response = client.post("/bots/1/evaluations", json={"suites": ["small"]})
+    assert response.headers["Location"] == f"/evaluations/{response.json()['id']}"
+    assert client.get(response.headers["Location"]).json() == response.json()
+
+
+def test_lists_are_oldest_first(client):
+    for _ in range(3):
+        create(client)
+    assert [b["id"] for b in client.get("/bots").json()] == [1, 2, 3]
+    first, second = evaluate(client, 1), evaluate(client, 1)
+    assert [e["id"] for e in client.get("/bots/1/evaluations").json()] == [first["id"], second["id"]]
+
+
 def test_random_name_when_none_given(client):
     bot, _ = create(client)
     first, second = bot["name"].split(" ")
@@ -68,6 +83,8 @@ def test_missing_resources_are_404(client):
 
 def test_bad_input_is_422(client):
     create(client)
+    assert client.post("/bots", json={"source": BUILTIN, "langauge": "python"}).status_code == 422
+    assert client.post("/bots/1/evaluations", json={"suite": ["small"]}).status_code == 422
     assert client.post("/bots", json={"source": ""}).status_code == 422
     assert client.post("/bots", json={}).status_code == 422
     assert client.get("/bots/abc").status_code == 422

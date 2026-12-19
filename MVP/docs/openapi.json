@@ -12,6 +12,7 @@
           "bots"
         ],
         "summary": "List bots",
+        "description": "Oldest first.",
         "operationId": "list_bots_bots_get",
         "responses": {
           "200": {
@@ -85,8 +86,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The bot's id",
+              "examples": [
+                1
+              ],
               "title": "Bot Id"
-            }
+            },
+            "description": "The bot's id"
           }
         ],
         "responses": {
@@ -141,8 +147,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The bot's id",
+              "examples": [
+                1
+              ],
               "title": "Bot Id"
-            }
+            },
+            "description": "The bot's id"
           }
         ],
         "requestBody": {
@@ -227,8 +238,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The bot's id",
+              "examples": [
+                1
+              ],
               "title": "Bot Id"
-            }
+            },
+            "description": "The bot's id"
           }
         ],
         "responses": {
@@ -293,8 +309,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The bot's id",
+              "examples": [
+                1
+              ],
               "title": "Bot Id"
-            }
+            },
+            "description": "The bot's id"
           }
         ],
         "requestBody": {
@@ -362,6 +383,7 @@
           "evaluations"
         ],
         "summary": "List a bot's evaluations",
+        "description": "Oldest first.",
         "operationId": "list_evaluations_bots__bot_id__evaluations_get",
         "parameters": [
           {
@@ -370,8 +392,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The bot's id",
+              "examples": [
+                1
+              ],
               "title": "Bot Id"
-            }
+            },
+            "description": "The bot's id"
           }
         ],
         "responses": {
@@ -426,8 +453,13 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "description": "The evaluation's id",
+              "examples": [
+                1
+              ],
               "title": "Evaluation Id"
-            }
+            },
+            "description": "The evaluation's id"
           }
         ],
         "responses": {
@@ -605,6 +637,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "source"
@@ -795,6 +828,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "EvaluationIn"
       },

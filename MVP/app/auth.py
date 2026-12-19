@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .models import BotId
+
 _bearer = HTTPBearer(auto_error=False, description="The edit_token returned by POST /bots")
 
 
@@ -30,7 +32,7 @@ def verify_token(token: str, token_hash: str) -> bool:
 
 
 def require_owner(
-    bot_id: int,
+    bot_id: BotId,
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> None:

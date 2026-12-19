@@ -2,13 +2,18 @@
 
 import ast
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from fastapi import Path
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SuiteName = Literal["small", "medium", "large"]
 Status = Literal["ok", "wrong_output", "error", "timeout", "skipped"]
 STATUSES: tuple[str, ...] = ("ok", "wrong_output", "error", "timeout", "skipped")
+
+# Path parameters. The docs pages fill in the example before a test request.
+BotId = Annotated[int, Path(description="The bot's id", examples=[1])]
+EvaluationId = Annotated[int, Path(description="The evaluation's id", examples=[1])]
 
 
 class Error(BaseModel):
@@ -16,6 +21,8 @@ class Error(BaseModel):
 
 
 class BotIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(
         default=None,
         max_length=80,
@@ -50,6 +57,8 @@ class BotCreated(Bot):
 
 
 class EvaluationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     suites: list[SuiteName] | None = Field(
         default=None,
         min_length=1,

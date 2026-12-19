@@ -1,9 +1,11 @@
 import random
+import typing
 from concurrent.futures import ThreadPoolExecutor
 
 from app import auth, docs
 from app.evaluator import geometric_mean, summarize
-from app.models import CaseResult
+from app.config import SUITE_NAMES
+from app.models import STATUSES, CaseResult, Status, SuiteName
 from app.store import Store, random_name
 from conftest import BUILTIN, create
 
@@ -41,6 +43,11 @@ def test_concurrent_creates_get_distinct_ids():
         bots = list(pool.map(lambda _: store.create_bot(None, "def sort(a): return a", "hash"), range(200)))
     assert sorted(bot.id for bot in bots) == list(range(1, 201))
     assert store.counts() == (200, 0)
+
+
+def test_suite_and_status_names_match_the_api_types():
+    assert typing.get_args(SuiteName) == SUITE_NAMES
+    assert typing.get_args(Status) == STATUSES
 
 
 def test_geometric_mean():
@@ -97,6 +104,10 @@ def test_openapi_document_describes_the_api(client):
     assert {"200", "401", "403", "404", "422"} <= set(put["responses"]) and put["security"]
     assert "503" in document["paths"]["/bots/{bot_id}/evaluations"]["post"]["responses"]
     assert "/scalar" not in document["paths"]
+    for path, operations in document["paths"].items():
+        for operation in operations.values():
+            for parameter in operation.get("parameters", []):
+                assert parameter["schema"].get("examples"), f"{path} {parameter['name']} needs an example"
 
 
 def test_documentation_pages_are_served(client):
@@ -106,6 +117,8 @@ def test_documentation_pages_are_served(client):
     assert '"/openapi.json"' in scalar.text and "proxy" not in scalar.text
     assert "showDeveloperTools: 'never'" in scalar.text and "telemetry: false" in scalar.text
     assert client.get("/docs").status_code == 200
+    favicon = client.get("/favicon.ico")
+    assert favicon.status_code == 200 and favicon.headers["content-type"] == "image/svg+xml"
     assert client.get("/redoc").status_code == 200
 
 

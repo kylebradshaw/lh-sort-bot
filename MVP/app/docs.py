@@ -1,13 +1,14 @@
 """API documentation: OpenAPI metadata and the Scalar page.
 
 FastAPI builds the OpenAPI document and serves it at /openapi.json, with Swagger UI at /docs
-and ReDoc at /redoc. This module adds the text that document shows and a Scalar page at /scalar.
+and ReDoc at /redoc. This module adds the text that document shows, a Scalar page at /scalar
+and a robot favicon.
 """
 
 import html
 import json
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import HTMLResponse
 
 from .models import Error
@@ -55,6 +56,22 @@ SCALAR_SCRIPT = f"https://cdn.jsdelivr.net/npm/@scalar/api-reference@{SCALAR_VER
 SCALAR_INTEGRITY = "sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB"
 
 
+# A small robot, drawn here so the docs page loads no other file.
+FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <line x1="16" y1="3" x2="16" y2="8" stroke="#334155" stroke-width="2"/>
+  <circle cx="16" cy="3" r="2.5" fill="#ef4444"/>
+  <rect x="2" y="14" width="4" height="7" rx="1.5" fill="#334155"/>
+  <rect x="26" y="14" width="4" height="7" rx="1.5" fill="#334155"/>
+  <rect x="5" y="8" width="22" height="19" rx="5" fill="#64748b"/>
+  <circle cx="11.5" cy="15.5" r="3.5" fill="#ffffff"/>
+  <circle cx="20.5" cy="15.5" r="3.5" fill="#ffffff"/>
+  <circle cx="11.5" cy="15.5" r="1.7" fill="#0ea5e9"/>
+  <circle cx="20.5" cy="15.5" r="1.7" fill="#0ea5e9"/>
+  <rect x="10" y="21.5" width="12" height="2.5" rx="1.25" fill="#e2e8f0"/>
+</svg>
+"""
+
+
 def scalar_page(title: str, openapi_url: str) -> str:
     return f"""<!doctype html>
 <html>
@@ -62,6 +79,7 @@ def scalar_page(title: str, openapi_url: str) -> str:
     <title>{html.escape(title)}</title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
   </head>
   <body>
     <div id="app"></div>
@@ -85,3 +103,7 @@ def install(app: FastAPI) -> None:
     @app.get("/scalar", include_in_schema=False, response_class=HTMLResponse)
     def scalar():
         return scalar_page(app.title, app.openapi_url)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return Response(FAVICON_SVG, media_type="image/svg+xml")

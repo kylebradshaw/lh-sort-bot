@@ -5,7 +5,17 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from . import auth, docs, observability
 from .config import SUITE_NAMES, Settings
 from .evaluator import Evaluator, EvaluatorBusy
-from .models import Bot, BotCreated, BotIn, Evaluation, EvaluationIn, Health, check_source
+from .models import (
+    Bot,
+    BotCreated,
+    BotId,
+    BotIn,
+    Evaluation,
+    EvaluationId,
+    EvaluationIn,
+    Health,
+    check_source,
+)
 from .observability import log_event
 from .store import Store
 from .suite import load_suite
@@ -34,20 +44,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return body.source
 
     @app.post("/bots", status_code=201, response_model=BotCreated, tags=["bots"], summary="Submit a bot")
-    def create_bot(body: BotIn):
+    def create_bot(body: BotIn, response: Response):
         """The source is parsed, never run, at this point. The `edit_token` is shown in this response only."""
         source = valid_source(body)
         token, token_hash = auth.new_token()
         bot = store.create_bot(body.name, source, token_hash)
         log_event("bot_created", bot_id=bot.id, bot_version=bot.version)
+        response.headers["Location"] = f"/bots/{bot.id}"
         return BotCreated(**bot.model_dump(), edit_token=token)
 
     @app.get("/bots", response_model=list[Bot], tags=["bots"], summary="List bots")
     def list_bots():
+        """Oldest first."""
         return store.list_bots()
 
     @app.get("/bots/{bot_id}", response_model=Bot, tags=["bots"], summary="Get a bot", responses=docs.NOT_FOUND)
-    def get_bot(bot_id: int):
+    def get_bot(bot_id: BotId):
         bot = store.get_bot(bot_id)
         if bot is None:
             raise HTTPException(404, "Bot not found")
@@ -61,7 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Replace a bot's source",
         responses=docs.OWNER_ONLY,
     )
-    def update_bot(bot_id: int, body: BotIn):
+    def update_bot(bot_id: BotId, body: BotIn):
         """Needs the bot's edit token. `version` goes up only when the source changes; an omitted name is kept."""
         bot = store.update_bot(bot_id, body.name, valid_source(body))
         if bot is None:
@@ -77,7 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Delete a bot and its evaluations",
         responses=docs.OWNER_ONLY,
     )
-    def delete_bot(bot_id: int):
+    def delete_bot(bot_id: BotId):
         """Needs the bot's edit token."""
         if not store.delete_bot(bot_id):
             raise HTTPException(404, "Bot not found")
@@ -92,7 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Run a bot and wait for the result",
         responses=docs.EVALUATOR_BUSY,
     )
-    def create_evaluation(bot_id: int, body: EvaluationIn | None = None):
+    def create_evaluation(bot_id: BotId, response: Response, body: EvaluationIn | None = None):
         """One evaluation runs at a time. A bot that crashes, times out or answers wrong still gives `201`;
         look at each case's `status`."""
         if body and body.suites:
@@ -109,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         if evaluation is None:
             raise HTTPException(404, "Bot not found")
+        response.headers["Location"] = f"/evaluations/{evaluation.id}"
         return evaluation
 
     @app.get(
@@ -118,7 +131,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="List a bot's evaluations",
         responses=docs.NOT_FOUND,
     )
-    def list_evaluations(bot_id: int):
+    def list_evaluations(bot_id: BotId):
+        """Oldest first."""
         evaluations = store.list_evaluations(bot_id)
         if evaluations is None:
             raise HTTPException(404, "Bot not found")
@@ -131,7 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Get an evaluation",
         responses=docs.NOT_FOUND,
     )
-    def get_evaluation(evaluation_id: int):
+    def get_evaluation(evaluation_id: EvaluationId):
         evaluation = store.get_evaluation(evaluation_id)
         if evaluation is None:
             raise HTTPException(404, "Evaluation not found")
