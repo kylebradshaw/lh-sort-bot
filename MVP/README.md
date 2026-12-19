@@ -82,6 +82,20 @@ The four example bots on all 57 cases, measured on the development machine (Pyth
 | `examples/bubble.py` | 39 `ok`, 7 `timeout`, 11 `skipped` | `null` | `null` | 61.7 s |
 | `examples/broken.py` | 57 `wrong_output` | `null` | `null` | 2.4 s |
 
+### The same steps in the browser with Scalar
+
+Scalar is an interactive API reference. It reads the service's OpenAPI document and lets you send requests from the page, so you need no `curl` or `jq`.
+
+1. Start the server and open `http://127.0.0.1:8000/scalar`.
+2. In the sidebar, open **bots** and select **Submit a bot**. The page shows the request fields, an example body and the possible responses.
+3. Select **Test Request**. A request editor opens with the example body already filled in. Select **Send**. The response is `201`; copy the `edit_token` from it.
+4. To update or delete the bot, set the token first: in the **Authentication** panel, select **Select Auth Type**, choose **HTTPBearer**, and paste the token. Scalar then adds `Authorization: Bearer <token>` to requests that need it. Without it, **Replace a bot's source** answers `401`.
+5. Open **evaluations** and select **Run a bot and wait for the result**. Select **Test Request**, set `bot_id` to `1`, keep the body `{"suites": ["small"]}` and select **Send**. The evaluation comes back in about a second.
+
+Other things the page gives you: search with `Cmd+K` or `Ctrl+K`, a ready-made code sample for each request in several languages (Shell, Python, Node.js and others), the **Models** section with every request and response shape, and **Download OpenAPI Document**.
+
+The page sends its test requests to the address you opened it on. Section 3 says what the page loads and which Scalar features are turned off.
+
 ## 3. API reference
 
 | Method | Path | Body | Edit token | Success |
