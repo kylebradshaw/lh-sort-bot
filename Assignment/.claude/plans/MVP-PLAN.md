@@ -167,7 +167,7 @@ Example bots: `builtin.py` returns `sorted(arr)` and should score about 1.0; `me
 
 `config.py` holds a frozen `Settings` dataclass (see Settings below). `main.py` exposes `create_app(settings=None)` and `app = create_app()` for `uvicorn`.
 
-`requirements.txt`: `fastapi`, `uvicorn`, `pytest`, `httpx2` (the current Starlette test client warns that plain `httpx` is deprecated). Tokens, logging, resource limits and syntax checks all use the standard library.
+`requirements.txt`: `fastapi`, `uvicorn`, `pytest`, `httpx2`, each pinned to the tested version. `httpx2` replaces `httpx` because the current Starlette test client imports it first and warns that plain `httpx` is deprecated. Tokens, logging, resource limits and syntax checks all use the standard library.
 
 ## Tests
 
