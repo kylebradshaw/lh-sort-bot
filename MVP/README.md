@@ -1,0 +1,370 @@
+# Sort Bot Evaluation API
+
+A small backend where users submit Python sort bots and the server times them against the provided inputs. A bot is Python source that defines `sort(arr)` and returns the sorted list.
+
+**This service runs code that strangers submit. Run it on your own machine only, bound to `127.0.0.1`. Do not put it on the internet.** Section 5 explains what is and is not defended.
+
+## 1. Run it
+
+You need Python 3.11 or later on macOS or Linux. I developed and tested it on Python 3.14 and 3.15 on macOS.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app
+```
+
+The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API docs are at `http://127.0.0.1:8000/docs`.
+
+Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
+
+Run the tests (32 tests, about 6 seconds):
+
+```bash
+pytest -q
+```
+
+Environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SORTBOT_DATA_DIR` | `./data` | Folder that holds `inputs_small.txt`, `inputs_medium.txt`, `inputs_large.txt` |
+| `SORTBOT_CASE_TIMEOUT_S` | `5` | Time limit for one input case |
+| `SORTBOT_BUDGET_S` | `60` | Time budget for one evaluation; cases after that are `skipped` |
+| `SORTBOT_LOG_LEVEL` | `INFO` | Log level |
+
+The server writes one `key=value` log line per request and per evaluation. Each line carries the request id that the client also gets in the `X-Request-ID` header:
+
+```text
+2026-12-19 15:11:26,546 INFO bot_created bot_id=1 bot_version=1 request_id=43eed595f174
+2026-12-19 15:11:26,564 INFO evaluation_start bot_id=1 bot_version=1 suites=small request_id=90ee224236d8
+2026-12-19 15:11:27,335 INFO evaluation_end bot_id=1 bot_version=1 cases=19 passed=19 score=1.436 duration_ms=771.0 request_id=90ee224236d8
+2026-12-19 15:11:27,336 INFO request method=POST path=/bots/1/evaluations status=201 duration_ms=772.8 request_id=90ee224236d8
+```
+
+The server never logs bot source, edit tokens or the `Authorization` header.
+
+## 2. Quickstart
+
+Submit the example bot, keep its edit token, evaluate it on the small suite and read the summary. The commands need `curl` and `jq`.
+
+```bash
+jq -n --rawfile source examples/builtin.py '{name: "builtin", source: $source}' \
+  | curl -s -X POST localhost:8000/bots -H 'Content-Type: application/json' -d @- > bot.json
+TOKEN=$(jq -r .edit_token bot.json)
+
+curl -s -X POST localhost:8000/bots/1/evaluations \
+  -H 'Content-Type: application/json' -d '{"suites": ["small"]}' | jq .summary
+```
+
+```json
+{
+  "suites": ["small"],
+  "cases": 19,
+  "passed": 19,
+  "by_status": {"ok": 19, "wrong_output": 0, "error": 0, "timeout": 0, "skipped": 0},
+  "total_time_ms": 0.874,
+  "score": 1.518,
+  "by_suite": {
+    "small": {"cases": 19, "passed": 19, "time_ms": 0.874, "score": 1.518}
+  }
+}
+```
+
+The four example bots on all 57 cases, measured on the development machine (Python 3.14, macOS):
+
+| Bot | Result | Score | Sum of `time_ms` | Request time |
+| --- | --- | --- | --- | --- |
+| `examples/builtin.py` | 57 `ok` | 1.17 | 117 ms | 2.3 s |
+| `examples/merge.py` | 57 `ok` | 57.5 | 2,450 ms | 5.2 s |
+| `examples/bubble.py` | 39 `ok`, 7 `timeout`, 11 `skipped` | `null` | `null` | 61.7 s |
+| `examples/broken.py` | 57 `wrong_output` | `null` | `null` | 2.4 s |
+
+## 3. API reference
+
+| Method | Path | Body | Edit token | Success |
+| --- | --- | --- | --- | --- |
+| `POST` | `/bots` | `{name?, source}` | no | `201`, with `edit_token` |
+| `GET` | `/bots` | none | no | `200` |
+| `GET` | `/bots/{id}` | none | no | `200` |
+| `PUT` | `/bots/{id}` | `{name?, source}` | yes | `200` |
+| `DELETE` | `/bots/{id}` | none | yes | `204` |
+| `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201` |
+| `GET` | `/bots/{id}/evaluations` | none | no | `200` |
+| `GET` | `/evaluations/{id}` | none | no | `200` |
+| `GET` | `/health` | none | no | `200` |
+
+Every response carries `X-Request-ID`.
+
+### Status codes
+
+| Situation | Response |
+| --- | --- |
+| Missing bot or evaluation | `404` |
+| `PUT` or `DELETE` with no bearer token | `401` with `WWW-Authenticate: Bearer` |
+| `PUT` or `DELETE` with the wrong token | `403` |
+| Bad body, unknown suite, non-integer id | `422` |
+| `source` over 100 KB, not valid UTF-8, holding NUL, or not valid Python syntax | `422` with the reason |
+| Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
+| Another evaluation is running | `503` with `Retry-After: 5` |
+| Bot deleted while its evaluation runs | `404`; the result is discarded |
+| Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
+
+### Create a bot
+
+`POST /bots`. `name` is optional; without one the server picks a name such as `Triage Pivot-17`. Names are labels and are not unique. The `edit_token` is shown in this response only. The server stores its hash, so a lost token cannot be recovered.
+
+```bash
+curl -s -X POST localhost:8000/bots -H 'Content-Type: application/json' \
+  -d '{"name": "builtin", "source": "def sort(arr):\n    return sorted(arr)\n"}'
+```
+
+```json
+{
+  "id": 1,
+  "name": "builtin",
+  "source": "def sort(arr):\n    return sorted(arr)\n",
+  "version": 1,
+  "created_at": "2026-12-19T20:11:26.546531Z",
+  "updated_at": "2026-12-19T20:11:26.546531Z",
+  "edit_token": "02BJLUhrRyNP5GHK8krlRQgqpYroIo6-InLrTUszfSo"
+}
+```
+
+A source that does not parse is refused at submit time. The server parses the code for this check and never runs it:
+
+```json
+{"detail": [{"type": "value_error", "loc": ["body", "source"], "msg": "source is not valid Python: expected ':' (line 1)"}]}
+```
+
+### Read bots
+
+`GET /bots` returns a list of bots, and `GET /bots/1` returns one. Neither includes the token.
+
+```json
+{"id": 1, "name": "builtin", "source": "def sort(arr):\n    return sorted(arr)\n", "version": 1, "created_at": "2026-12-19T20:11:26.546531Z", "updated_at": "2026-12-19T20:11:26.546531Z"}
+```
+
+```bash
+curl -s localhost:8000/bots/99
+```
+
+```json
+{"detail": "Bot not found"}
+```
+
+### Update a bot
+
+`PUT /bots/{id}` replaces the source. `source` is required; an omitted `name` keeps the current name. `version` goes up only when the source changes.
+
+```bash
+jq -n --rawfile source examples/merge.py '{source: $source}' \
+  | curl -s -X PUT localhost:8000/bots/1 -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $TOKEN" -d @-
+```
+
+```json
+{"id": 1, "name": "builtin", "source": "...", "version": 2, "created_at": "2026-12-19T20:11:26.546531Z", "updated_at": "2026-12-19T20:11:27.371998Z"}
+```
+
+Without the token the answer is `401` `{"detail": "Edit token required"}`. With a wrong token it is `403` `{"detail": "Wrong edit token for this bot"}`.
+
+### Delete a bot
+
+`DELETE /bots/{id}` removes the bot and all of its evaluations.
+
+```bash
+curl -s -i -X DELETE localhost:8000/bots/1 -H "Authorization: Bearer $TOKEN"
+```
+
+```text
+HTTP/1.1 204 No Content
+x-request-id: 8ac756081051
+```
+
+### Evaluate a bot
+
+`POST /bots/{id}/evaluations`. The body is optional. `suites` is a list of `small`, `medium` and `large`; the default is all three. The request waits until the run ends and returns the full evaluation. `results` has one entry per input line (two shown here):
+
+```bash
+curl -s -X POST localhost:8000/bots/1/evaluations \
+  -H 'Content-Type: application/json' -d '{"suites": ["small"]}'
+```
+
+```json
+{
+  "id": 1,
+  "bot_id": 1,
+  "bot_version": 1,
+  "suites": ["small"],
+  "created_at": "2026-12-19T20:11:27.335873Z",
+  "summary": {"suites": ["small"], "cases": 19, "passed": 19, "...": "as in the quickstart"},
+  "results": [
+    {"suite": "small", "line": 1, "size": 1000, "status": "ok", "time_ms": 0.004, "wall_ms": 43.475, "ratio": 1.247, "detail": ""},
+    {"suite": "small", "line": 7, "size": 5000, "status": "ok", "time_ms": 0.423625, "wall_ms": 25.389, "ratio": 1.284, "detail": ""}
+  ]
+}
+```
+
+A case that fails says why. These come from `examples/bubble.py` and `examples/broken.py`:
+
+```json
+{"suite": "medium", "line": 7, "size": 50000, "status": "timeout", "time_ms": null, "wall_ms": 5008.865, "ratio": null, "detail": "no result after 5.0 s"}
+{"suite": "small", "line": 1, "size": 1000, "status": "wrong_output", "time_ms": 0.007334, "wall_ms": 41.673, "ratio": null, "detail": "expected 1000 elements, got 999"}
+```
+
+An unknown suite is a `422`, and a second evaluation while one runs is a `503`:
+
+```json
+{"detail": [{"type": "literal_error", "loc": ["body", "suites", 0], "msg": "Input should be 'small', 'medium' or 'large'"}]}
+```
+
+```text
+HTTP/1.1 503 Service Unavailable
+retry-after: 5
+
+{"detail":"Another evaluation is running; try again shortly"}
+```
+
+### Read evaluations
+
+`GET /bots/{id}/evaluations` lists every evaluation of one bot. `GET /evaluations/{id}` returns one. Both use the shape shown above.
+
+### Health
+
+```bash
+curl -s localhost:8000/health
+```
+
+```json
+{"status": "ok", "bots": 1, "evaluations": 1, "cases_loaded": 57, "evaluator_busy": false}
+```
+
+`/health` does not wait for the evaluation lock, so it answers while a run is in progress.
+
+## 4. How evaluation works
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant L as Evaluation lock
+    participant H as Harness subprocess
+    C->>A: POST /bots/1/evaluations
+    A->>A: copy the bot source and version
+    A->>L: try to take the lock (no waiting)
+    alt lock is held
+        A-->>C: 503 with Retry-After
+    else lock is free
+        loop each input case, until the budget is spent
+            A->>H: start python -I harness.py, input line on stdin
+            H->>H: set limits, import bot, time sort(arr)
+            H-->>A: elapsed ns and the result
+            A->>A: compare with the expected output, set the status
+        end
+        A->>L: release
+        A-->>C: 201 with the evaluation
+    end
+```
+
+**One subprocess per case.** For each input line the server starts `python -I harness.py <bot file>` and sends the raw line on stdin. Sorting is CPU-bound, so async code gives nothing and threads would share one interpreter lock. A subprocess has its own interpreter, and a crash or an endless loop in a bot cannot hurt the server.
+
+**What the times mean.** `time_ms` is the `sort(arr)` call only, measured inside the harness with `perf_counter_ns`. It leaves out Python startup (about 25 to 45 ms here), parsing the input and writing the output. `wall_ms` is the whole subprocess as the server sees it.
+
+**Correctness.** At startup the server computes the expected output for every case. After a run it compares the harness output with that value, in the server process where bot code cannot reach. A fast wrong answer is `wrong_output` and never gets a ratio or a score.
+
+**Statuses.** Each case ends in one of five states:
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | Correct output |
+| `wrong_output` | `sort` returned something other than the sorted list; `detail` says what differs |
+| `error` | The bot raised, exited, hit a resource limit or defines no `sort`; `detail` holds the last 500 characters of stderr |
+| `timeout` | No result within the case time limit; the process group was killed |
+| `skipped` | The evaluation time budget was spent before this case started |
+
+**Score.** For each case, `ratio` is the bot's time divided by the time of Python's built-in `sorted()` on the same input. The `score` is the geometric mean of the ratios, so 1.0 matches `sorted()` and lower is better. A ratio depends on the machine less than raw time does, and one slow case cannot dominate a geometric mean. `score` and `total_time_ms` are `null` unless every case they cover passed; the same rule applies to each suite in `by_suite`. Compare scores only between evaluations over the same `suites`.
+
+**Known limits of the measurement.** The baseline is the best of 5 `sorted()` runs in the warm server process, and a bot gets one run in a fresh process. On inputs that sort in a few microseconds this shows: `sorted()` itself scores about 1.5 on the small suite and about 1.0 on the large one. One evaluation runs at a time so that two runs do not compete for the CPU.
+
+## 5. Security and threat model
+
+Running code that strangers submit is the largest risk in this system. In a real product it would shape the architecture. This MVP limits the damage from accidents and lazy abuse. It is not a sandbox.
+
+| Threat | This MVP | Production answer |
+| --- | --- | --- |
+| Endless loop or slow bot | Case timeout, CPU limit, evaluation budget | Same, enforced by the sandbox |
+| Memory or disk exhaustion | Address-space and file-size limits; macOS does not enforce the memory limit, and the server logs that | cgroup limits |
+| Bot crashes | Process isolation; recorded as `error` | Same |
+| Bot leaves child processes behind | The process group is killed after every case; a child that starts its own session escapes | PID namespace; destroy the sandbox after the run |
+| Bot reads server secrets from the environment | The subprocess gets an empty environment apart from `PATH` | Worker hosts that hold no secrets |
+| Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user |
+| Bot uses the network | Not defended | No network interface in the sandbox |
+| Fork bomb | Not defended | Process count limit |
+| Bot forges its own time (it shares a process with the harness) | Not defended; `wall_ms` is the cross-check | Time the bot from outside its process |
+| Someone overwrites or deletes another person's bot | Edit token | Accounts, sessions, audit log |
+| Someone floods the single evaluator | `503` with `Retry-After`; no rate limit | Queue, quotas, rate limits |
+| Oversized or malformed submissions | 100 KB limit counted in bytes, UTF-8 and syntax checks | Same, plus a body limit at the proxy |
+
+In production the API would only store bots and queue jobs. Workers on separate hosts would run each bot in a throwaway container or microVM (gVisor, Firecracker) with no network, a read-only file system, an unprivileged user and cgroup limits.
+
+## 6. Design decisions and trade-offs
+
+| Topic | Choice | Why | Alternative considered |
+| --- | --- | --- | --- |
+| What a bot is | Python source with `sort(arr)`, run by the server | Smallest way to meet "users submit their own code" | A `language` field, file upload, a URL the server calls |
+| Isolation | One subprocess per input case | CPU-bound work: async does not help and threads share the GIL; timeouts and crash isolation come with it | Running bot code in the API process or a thread |
+| Results | `Evaluation` is its own resource with one `CaseResult` per input line | Keeps history and shows where each algorithm is strong or weak | Results embedded on the bot |
+| Execution | Synchronous `POST` that returns the finished evaluation | Smallest option; one run at a time gives clean timing | `202` plus a job queue (the next step) |
+| Timing | The harness times only `sort(arr)` | Removes interpreter startup and I/O from the number | Wall clock only |
+| Score | Geometric mean of the ratio to `sorted()` | Less machine-dependent than raw time | Raw total time |
+| Correctness | Compared in the server against precomputed output | A fast wrong answer must never rank above a slow correct one | Checking only that the output is non-decreasing |
+| Bounded requests | 5 s per case and 60 s per evaluation, the rest `skipped` | A synchronous request needs a known upper limit | Per-case timeout only |
+| Concurrency | Non-blocking evaluation lock; `503` when busy | Accurate timing and a clear answer to the client | A blocking lock that queues requests invisibly |
+| Thread safety | Handlers are plain `def` and run in a threadpool; the store guards its state with one lock and returns copies; the evaluator works on a snapshot | CRUD and `/health` stay responsive during a run; a `PUT` during a run cannot change what is measured | `async def` handlers, which would block the event loop |
+| Ownership | An edit token returned once; `PUT` and `DELETE` need it | Nobody can overwrite another person's bot, with no account system | Accounts (later); a client-set user header, which anyone can fake |
+| Versions | `version` goes up when the source changes; evaluations record `bot_version` | Old results stay tied to the code that produced them | A source snapshot on every evaluation |
+| Encoding | Decode at the edge, `str` inside, UTF-8 bytes on disk and on every pipe | The interpreter parses the same bytes the user sent; no locale surprises | Text-mode files with the default encoding |
+| Storage | In memory, behind a `Store` class | Smallest option; one file to change for SQLite | SQLite, JSON files |
+| Errors | FastAPI's default shapes; validation errors do not echo the input | Already in the OpenAPI schema; a 100 KB source is not sent back | A custom error envelope |
+| Observability | Standard `logging`, request ids, `/health` | A service that runs strangers' code needs a record of who ran what | Metrics and tracing (later) |
+
+Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) made FastAPI's default validation handler fail with a `500`, so the service has its own handler and a test for it. Limits are set inside the harness and not with `preexec_fn`, which Python documents as unsafe in a threaded program.
+
+### Code layout
+
+```text
+app/
+  main.py           routes only; handlers call the store or the evaluator
+  models.py         Pydantic models and the source check
+  store.py          in-memory Store with its lock, id counters, name generator
+  auth.py           edit token: create, hash, verify; the require_owner dependency
+  suite.py          input files, expected output, sorted() baselines
+  evaluator.py      evaluation lock, run loop, harness call, status mapping, score
+  harness.py        the only code that runs in the bot's process
+  observability.py  logging, request-id middleware, 422 and 500 handlers
+  config.py         Settings dataclass; the environment sets the defaults
+data/               the three input files
+examples/           builtin.py, merge.py, bubble.py, broken.py
+tests/              32 tests through the HTTP API, with real subprocesses and no mocks
+```
+
+`create_app(settings)` builds an app from a `Settings` object. The tests use it to run with tiny inputs and short limits.
+
+## 7. What I'd do next
+
+- A real sandbox: a container or microVM per run with no network, on worker hosts apart from the API.
+- Asynchronous evaluation: `202` with a `Location` header, a `status` field and a job queue in place of the lock.
+- User accounts in place of edit tokens, with an audit log.
+- Rate limits and quotas per submitter.
+- Metrics (evaluation duration, status counts, queue depth, `503` rate), tracing and JSON logs.
+- Timing from outside the bot's process, so a bot cannot forge `time_ms`.
+- Several runs per case and the median, to reduce noise on small inputs.
+- SQLite behind the same `Store` methods, which also lifts the one-worker limit.
+- A leaderboard ranked by `score`, filtered by `suites`.
+- A `language` field with an interpreter map, a client-set timeout with a server cap, and `PATCH` for partial updates.
+
+## 8. AI tools used
+
+I used Claude Code (Anthropic) through the whole task: to challenge and refine the design plan, to work review feedback from two colleagues into that plan, and to write the code, the tests and this README from the plan. I made the design decisions, and I ran the service and the tests. The example responses and timings in this README come from real runs.

@@ -1,6 +1,6 @@
 # Sort Bot Evaluation API: MVP Plan
 
-Status: Revised after expert feedback. Decisions 1 to 18 stand, with changes to 2, 3, 6, 15, 16, 17 and 18. Decisions 19 to 22 are new. Decision 19 (edit tokens) is the only one that adds API surface; confirm it before coding.
+Status: Built in `MVP/`. Revised after expert feedback. Decisions 1 to 18 stand, with changes to 2, 3, 6, 15, 16, 17 and 18. Decisions 19 to 22 are new. Decision 19 (edit tokens) is the only one that adds API surface; confirm it before coding.
 
 ## Goals
 
@@ -167,7 +167,7 @@ Example bots: `builtin.py` returns `sorted(arr)` and should score about 1.0; `me
 
 `config.py` holds a frozen `Settings` dataclass (see Settings below). `main.py` exposes `create_app(settings=None)` and `app = create_app()` for `uvicorn`.
 
-`requirements.txt`: `fastapi`, `uvicorn`, `pytest`, `httpx`. Tokens, logging, resource limits and syntax checks all use the standard library.
+`requirements.txt`: `fastapi`, `uvicorn`, `pytest`, `httpx2` (the current Starlette test client warns that plain `httpx` is deprecated). Tokens, logging, resource limits and syntax checks all use the standard library.
 
 ## Tests
 
