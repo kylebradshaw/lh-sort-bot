@@ -15,11 +15,11 @@ pip install -r requirements.txt
 uvicorn app.main:app
 ```
 
-The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API docs are at `http://127.0.0.1:8000/docs`.
+The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API documentation is at `http://127.0.0.1:8000/scalar` (Scalar) and `http://127.0.0.1:8000/docs` (Swagger UI).
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (34 tests, about 6 seconds):
+Run the tests (37 tests, about 6 seconds):
 
 ```bash
 pytest -q
@@ -82,6 +82,20 @@ The four example bots on all 57 cases, measured on the development machine (Pyth
 | `examples/bubble.py` | 39 `ok`, 7 `timeout`, 11 `skipped` | `null` | `null` | 61.7 s |
 | `examples/broken.py` | 57 `wrong_output` | `null` | `null` | 2.4 s |
 
+### The same steps in the browser with Scalar
+
+Scalar is an interactive API reference. It reads the service's OpenAPI document and lets you send requests from the page, so you need no `curl` or `jq`.
+
+1. Start the server and open `http://127.0.0.1:8000/scalar`.
+2. In the sidebar, open **bots** and select **Submit a bot**. The page shows the request fields, an example body and the possible responses.
+3. Select **Test Request**. A request editor opens with the example body already filled in. Select **Send**. The response is `201`; copy the `edit_token` from it.
+4. To update or delete the bot, set the token first: in the **Authentication** panel, select **Select Auth Type**, choose **HTTPBearer**, and paste the token. Scalar then adds `Authorization: Bearer <token>` to requests that need it. Without it, **Replace a bot's source** answers `401`.
+5. Open **evaluations** and select **Run a bot and wait for the result**. Select **Test Request**, set `bot_id` to `1`, keep the body `{"suites": ["small"]}` and select **Send**. The evaluation comes back in about a second.
+
+Other things the page gives you: search with `Cmd+K` or `Ctrl+K`, a ready-made code sample for each request in several languages (Shell, Python, Node.js and others), the **Models** section with every request and response shape, and **Download OpenAPI Document**.
+
+The page sends its test requests to the address you opened it on. Section 3 says what the page loads and which Scalar features are turned off.
+
 ## 3. API reference
 
 | Method | Path | Body | Edit token | Success |
@@ -97,6 +111,28 @@ The four example bots on all 57 cases, measured on the development machine (Pyth
 | `GET` | `/health` | none | no | `200` |
 
 Every response carries `X-Request-ID`.
+
+### OpenAPI document and interactive documentation
+
+The API describes itself with an OpenAPI 3.1 document. Every route has a tag, a summary, its error responses and examples, and `PUT` and `DELETE` declare the bearer token.
+
+| Where | What |
+| --- | --- |
+| `/scalar` | Scalar API reference: browse the API and send test requests |
+| `/docs` | Swagger UI, the FastAPI default |
+| `/redoc` | ReDoc, read-only |
+| `/openapi.json` | The OpenAPI document, served live |
+| [`docs/openapi.json`](docs/openapi.json) | The same document, committed, so it can be read or imported into a client without a running server |
+
+![The Scalar API reference for this service](docs/scalar.png)
+
+After a change to a route or a model, write the committed document again. A test fails when it is out of date.
+
+```bash
+python -m app.export_openapi
+```
+
+The Scalar page loads one script from the jsDelivr CDN, so it needs internet access. The script is pinned to one version and carries an integrity hash that the browser checks. Scalar's hosted extras (developer toolbar, AI chat, external client, event capture) are turned off, and no proxy is set, so test requests go from your browser to this server only.
 
 ### Status codes
 
@@ -347,10 +383,13 @@ app/
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
   observability.py  logging, request-id middleware, 422 and 500 handlers
+  docs.py           OpenAPI title, description and tags; documented error responses; the Scalar page
+  export_openapi.py writes docs/openapi.json
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
-tests/              34 tests through the HTTP API, with real subprocesses and no mocks
+docs/               openapi.json (exported OpenAPI document), scalar.png
+tests/              37 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. The tests use it to run with tiny inputs and short limits.

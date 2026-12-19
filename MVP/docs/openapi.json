@@ -1,0 +1,1041 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sort Bot Evaluation API",
+    "description": "\nSubmit Python sort bots and time them against the provided inputs.\n\n**This service runs the code you submit. Use it on your own machine only.**\n\nA bot is Python source that defines `sort(arr)` and returns the sorted list. Create one with\n`POST /bots`, keep the `edit_token` from the response, then run it with\n`POST /bots/{bot_id}/evaluations`.\n\nEach input case ends as `ok`, `wrong_output`, `error`, `timeout` or `skipped`. The `score` is the\ngeometric mean of the bot's time divided by the time of Python's built-in `sorted()`: 1.0 matches\n`sorted()`, and lower is better. It is `null` unless every case passed.\n\nEvery response carries an `X-Request-ID` header that matches a line in the server log.\n",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/bots": {
+      "get": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "List bots",
+        "operationId": "list_bots_bots_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bot"
+                  },
+                  "type": "array",
+                  "title": "Response List Bots Bots Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "Submit a bot",
+        "description": "The source is parsed, never run, at this point. The `edit_token` is shown in this response only.",
+        "operationId": "create_bot_bots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bots/{bot_id}": {
+      "get": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "Get a bot",
+        "operationId": "get_bot_bots__bot_id__get",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Bot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "Replace a bot's source",
+        "description": "Needs the bot's edit token. `version` goes up only when the source changes; an omitted name is kept.",
+        "operationId": "update_bot_bots__bot_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Bot Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No bearer token was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is not this bot's edit token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "Delete a bot and its evaluations",
+        "description": "Needs the bot's edit token.",
+        "operationId": "delete_bot_bots__bot_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Bot Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token is not this bot's edit token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bots/{bot_id}/evaluations": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Run a bot and wait for the result",
+        "description": "One evaluation runs at a time. A bot that crashes, times out or answers wrong still gives `201`;\nlook at each case's `status`.",
+        "operationId": "create_evaluation_bots__bot_id__evaluations_post",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Bot Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EvaluationIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evaluation"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another evaluation is running; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List a bot's evaluations",
+        "operationId": "list_evaluations_bots__bot_id__evaluations_get",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Bot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Evaluation"
+                  },
+                  "title": "Response List Evaluations Bots  Bot Id  Evaluations Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/evaluations/{evaluation_id}": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Get an evaluation",
+        "operationId": "get_evaluation_evaluations__evaluation_id__get",
+        "parameters": [
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Evaluation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Evaluation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The bot or evaluation does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "service"
+        ],
+        "summary": "Service status",
+        "description": "Answers while an evaluation is running.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Bot": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Starts at 1 and goes up each time the source changes"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Bot"
+      },
+      "BotCreated": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Starts at 1 and goes up each time the source changes"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "edit_token": {
+            "type": "string",
+            "title": "Edit Token",
+            "description": "Shown once. Send it as a bearer token to PUT or DELETE this bot."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source",
+          "version",
+          "created_at",
+          "updated_at",
+          "edit_token"
+        ],
+        "title": "BotCreated"
+      },
+      "BotIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A label. Not unique. The server picks one when it is omitted.",
+            "examples": [
+              "builtin"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source",
+            "description": "Python source that defines sort(arr) and returns the sorted list. UTF-8, at most 100 KB.",
+            "examples": [
+              "def sort(arr):\n    return sorted(arr)\n"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "BotIn"
+      },
+      "CaseResult": {
+        "properties": {
+          "suite": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "title": "Suite"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "description": "Line number of the case in the suite's input file"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Number of elements in the input"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "wrong_output",
+              "error",
+              "timeout",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "time_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Ms",
+            "description": "The sort() call only, measured in the harness"
+          },
+          "wall_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall Ms",
+            "description": "The whole subprocess, measured by the server"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio",
+            "description": "time_ms divided by the sorted() baseline; null unless ok"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Why the case is not ok; empty when it is",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "suite",
+          "line",
+          "size",
+          "status",
+          "time_ms",
+          "wall_ms",
+          "ratio"
+        ],
+        "title": "CaseResult"
+      },
+      "Error": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "Error"
+      },
+      "Evaluation": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bot_id": {
+            "type": "integer",
+            "title": "Bot Id"
+          },
+          "bot_version": {
+            "type": "integer",
+            "title": "Bot Version",
+            "description": "The version of the bot that this evaluation measured"
+          },
+          "suites": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "type": "array",
+            "title": "Suites"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bot_id",
+          "bot_version",
+          "suites",
+          "created_at",
+          "summary",
+          "results"
+        ],
+        "title": "Evaluation"
+      },
+      "EvaluationIn": {
+        "properties": {
+          "suites": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "small",
+                    "medium",
+                    "large"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suites",
+            "description": "Which input suites to run. All three when omitted.",
+            "examples": [
+              [
+                "small"
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "title": "EvaluationIn"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "bots": {
+            "type": "integer",
+            "title": "Bots"
+          },
+          "evaluations": {
+            "type": "integer",
+            "title": "Evaluations"
+          },
+          "cases_loaded": {
+            "type": "integer",
+            "title": "Cases Loaded"
+          },
+          "evaluator_busy": {
+            "type": "boolean",
+            "title": "Evaluator Busy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "bots",
+          "evaluations",
+          "cases_loaded",
+          "evaluator_busy"
+        ],
+        "title": "Health"
+      },
+      "SuiteSummary": {
+        "properties": {
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "time_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Ms"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cases",
+          "passed",
+          "time_ms",
+          "score"
+        ],
+        "title": "SuiteSummary"
+      },
+      "Summary": {
+        "properties": {
+          "suites": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "type": "array",
+            "title": "Suites"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "ok",
+                "wrong_output",
+                "error",
+                "timeout",
+                "skipped"
+              ]
+            },
+            "type": "object",
+            "title": "By Status"
+          },
+          "total_time_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Time Ms",
+            "description": "Sum of time_ms; null unless every case passed"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "Geometric mean of ratio: 1.0 matches sorted(), lower is better; null unless every case passed"
+          },
+          "by_suite": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SuiteSummary"
+            },
+            "propertyNames": {
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "type": "object",
+            "title": "By Suite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suites",
+          "cases",
+          "passed",
+          "by_status",
+          "total_time_ms",
+          "score",
+          "by_suite"
+        ],
+        "title": "Summary"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "The edit_token returned by POST /bots",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "bots",
+      "description": "Create, read, update and delete sort bots."
+    },
+    {
+      "name": "evaluations",
+      "description": "Run a bot against the input suites and read the results."
+    },
+    {
+      "name": "service",
+      "description": "Service status."
+    }
+  ]
+}

@@ -155,6 +155,8 @@ sort-bot/
     evaluator.py      evaluation lock, run loop, harness call, status mapping, ratio and score
     harness.py        the only code that runs in the subprocess; sets resource limits
     observability.py  logging setup, request-id middleware, 500 handler
+    docs.py           OpenAPI metadata, documented error responses, the Scalar page at /scalar
+    export_openapi.py writes docs/openapi.json, the committed OpenAPI document
     config.py         constants and data directory, overridable by environment variable
   data/               inputs_small.txt, inputs_medium.txt, inputs_large.txt
   examples/           builtin.py, merge.py, bubble.py, broken.py

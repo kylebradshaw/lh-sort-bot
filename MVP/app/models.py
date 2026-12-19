@@ -11,9 +11,22 @@ Status = Literal["ok", "wrong_output", "error", "timeout", "skipped"]
 STATUSES: tuple[str, ...] = ("ok", "wrong_output", "error", "timeout", "skipped")
 
 
+class Error(BaseModel):
+    detail: str
+
+
 class BotIn(BaseModel):
-    name: str | None = Field(default=None, max_length=80)
-    source: str = Field(min_length=1, description="Python source that defines sort(arr) and returns the sorted list")
+    name: str | None = Field(
+        default=None,
+        max_length=80,
+        description="A label. Not unique. The server picks one when it is omitted.",
+        examples=["builtin"],
+    )
+    source: str = Field(
+        min_length=1,
+        description="Python source that defines sort(arr) and returns the sorted list. UTF-8, at most 100 KB.",
+        examples=["def sort(arr):\n    return sorted(arr)\n"],
+    )
 
     @field_validator("name")
     @classmethod
@@ -27,7 +40,7 @@ class Bot(BaseModel):
     id: int
     name: str
     source: str
-    version: int
+    version: int = Field(description="Starts at 1 and goes up each time the source changes")
     created_at: datetime
     updated_at: datetime
 
@@ -37,18 +50,23 @@ class BotCreated(Bot):
 
 
 class EvaluationIn(BaseModel):
-    suites: list[SuiteName] | None = Field(default=None, min_length=1)
+    suites: list[SuiteName] | None = Field(
+        default=None,
+        min_length=1,
+        description="Which input suites to run. All three when omitted.",
+        examples=[["small"]],
+    )
 
 
 class CaseResult(BaseModel):
     suite: SuiteName
-    line: int
-    size: int
+    line: int = Field(description="Line number of the case in the suite's input file")
+    size: int = Field(description="Number of elements in the input")
     status: Status
     time_ms: float | None = Field(description="The sort() call only, measured in the harness")
     wall_ms: float | None = Field(description="The whole subprocess, measured by the server")
     ratio: float | None = Field(description="time_ms divided by the sorted() baseline; null unless ok")
-    detail: str = ""
+    detail: str = Field(default="", description="Why the case is not ok; empty when it is")
 
 
 class SuiteSummary(BaseModel):
@@ -63,15 +81,17 @@ class Summary(BaseModel):
     cases: int
     passed: int
     by_status: dict[Status, int]
-    total_time_ms: float | None
-    score: float | None
+    total_time_ms: float | None = Field(description="Sum of time_ms; null unless every case passed")
+    score: float | None = Field(
+        description="Geometric mean of ratio: 1.0 matches sorted(), lower is better; null unless every case passed"
+    )
     by_suite: dict[SuiteName, SuiteSummary]
 
 
 class Evaluation(BaseModel):
     id: int
     bot_id: int
-    bot_version: int
+    bot_version: int = Field(description="The version of the bot that this evaluation measured")
     suites: list[SuiteName]
     created_at: datetime
     summary: Summary
