@@ -2,7 +2,7 @@
 
 A small backend where users submit Python sort bots and the server times them against the provided inputs. A bot is Python source that defines `sort(arr)` and returns the sorted list.
 
-**This service runs code that strangers submit. Run it on your own machine only, bound to `127.0.0.1`. Do not put it on the internet.** Section 5 explains what is and is not defended.
+**This service runs code that users submit. Run it on your own machine only, bound to `127.0.0.1`. Do not put it on the internet.** Section 5 explains what is and is not defended.
 
 ## 1. Run it
 
