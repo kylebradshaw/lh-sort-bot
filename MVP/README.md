@@ -28,7 +28,7 @@ The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, be
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (40 tests, about 7 seconds):
+Run the tests (37 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -109,17 +109,17 @@ The page sends its test requests to the address you opened it on. Section 3 says
 
 | Method | Path | Body | Edit token | Success |
 | --- | --- | --- | --- | --- |
-| `POST` | `/bots` | `{name?, source}` | no | `201`, with `edit_token` and `Location` |
-| `GET` | `/bots?limit&offset` | none | no | `200` |
+| `POST` | `/bots` | `{name?, source}` | no | `201`, with `edit_token` |
+| `GET` | `/bots` | none | no | `200` |
 | `GET` | `/bots/{id}` | none | no | `200` |
 | `PUT` | `/bots/{id}` | `{name?, source}` | yes | `200` |
 | `DELETE` | `/bots/{id}` | none | yes | `204` |
-| `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201`, with `Location` |
-| `GET` | `/bots/{id}/evaluations?limit&offset` | none | no | `200` |
+| `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201` |
+| `GET` | `/bots/{id}/evaluations` | none | no | `200` |
 | `GET` | `/evaluations/{id}` | none | no | `200` |
 | `GET` | `/health` | none | no | `200` |
 
-Every response carries `X-Request-ID`. Both `201` responses carry a `Location` header with the path of the new resource. The two list routes return the oldest first and take `limit` (1 to 200, default 50) and `offset` (default 0). A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
+Every response carries `X-Request-ID`.
 
 ### OpenAPI document and interactive documentation
 
@@ -150,21 +150,14 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 | Missing bot or evaluation | `404` |
 | `PUT` or `DELETE` with no bearer token | `401` with `WWW-Authenticate: Bearer` |
 | `PUT` or `DELETE` with the wrong token | `403` |
-| Bad body, unknown body field, unknown suite, non-integer id, `limit` or `offset` out of range | `422` |
+| Bad body, unknown suite, non-integer id | `422` |
 | `source` over 100 KB, not valid UTF-8, holding NUL, or not valid Python syntax | `422` with the reason |
 | Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
-| `Host` header not in the allow-list | `400` with the plain-text body `Invalid host header`; this is the only error that is not JSON, because Starlette's `TrustedHostMiddleware` writes it |
+| `Host` header not in the allow-list | `400` |
 | `Origin` header that is not this server's own origin (scheme, host and port) | `403` |
 | Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
-
-### Retries
-
-No route takes an idempotency key. `GET`, `PUT` and `DELETE` are safe to send again: a repeated `PUT` with the same source leaves `version` as it is, and a repeated `DELETE` gives `404`. The two `POST` routes are not safe to send again blindly:
-
-- A second `POST /bots` creates a second bot with its own token. If the first response never arrived, its token is lost; the orphan bot stays until a restart.
-- The server finishes an evaluation even when the client stops waiting, and stores it. After a client timeout, look for the result with `GET /bots/{id}/evaluations` before you send the `POST` again. While the first run is still going, a new `POST` gets `503`.
 
 ### Create a bot
 
@@ -187,14 +180,6 @@ curl -s -X POST localhost:8000/bots -H 'Content-Type: application/json' \
 }
 ```
 
-The response headers point to the new bot:
-
-```text
-HTTP/1.1 201 Created
-location: /bots/1
-x-request-id: f3d068c6cc6f
-```
-
 A source that does not parse is refused at submit time. The server parses the code for this check and never runs it:
 
 ```json
@@ -203,26 +188,10 @@ A source that does not parse is refused at submit time. The server parses the co
 
 ### Read bots
 
-`GET /bots` returns a list of bots, oldest first, and `GET /bots/1` returns one. Neither includes the token.
+`GET /bots` returns a list of bots, and `GET /bots/1` returns one. Neither includes the token.
 
 ```json
 {"id": 1, "name": "builtin", "source": "def sort(arr):\n    return sorted(arr)\n", "version": 1, "created_at": "2026-12-19T20:11:26.546531Z", "updated_at": "2026-12-19T20:11:26.546531Z"}
-```
-
-The list returns at most 50 bots unless `limit` says otherwise (up to 200). Use `offset` for the next page. With three bots stored:
-
-```bash
-curl -s 'localhost:8000/bots?limit=2&offset=1' | jq -c '[.[] | {id, name}]'
-```
-
-```json
-[{"id":2,"name":"Triage Bucket-33"},{"id":3,"name":"Chart Pivot-74"}]
-```
-
-A `limit` out of range is a `422`:
-
-```json
-{"detail": [{"type": "less_than_equal", "loc": ["query", "limit"], "msg": "Input should be less than or equal to 200"}]}
 ```
 
 ```bash
@@ -264,7 +233,7 @@ x-request-id: 8ac756081051
 
 ### Evaluate a bot
 
-`POST /bots/{id}/evaluations`. The body is optional. `suites` is a list of `small`, `medium` and `large`; the default is all three. The request waits until the run ends and returns the full evaluation, with `location: /evaluations/1` in the headers. `results` has one entry per input line (two shown here):
+`POST /bots/{id}/evaluations`. The body is optional. `suites` is a list of `small`, `medium` and `large`; the default is all three. The request waits until the run ends and returns the full evaluation. `results` has one entry per input line (two shown here):
 
 ```bash
 curl -s -X POST localhost:8000/bots/1/evaluations \
@@ -293,14 +262,10 @@ A case that fails says why. These come from `examples/bubble.py` and `examples/b
 {"suite": "small", "line": 1, "size": 1000, "status": "wrong_output", "time_ms": 0.007334, "wall_ms": 41.673, "ratio": null, "detail": "expected 1000 elements, got 999"}
 ```
 
-An unknown suite is a `422`, a misspelled field is a `422`, and a second evaluation while one runs is a `503`:
+An unknown suite is a `422`, and a second evaluation while one runs is a `503`:
 
 ```json
 {"detail": [{"type": "literal_error", "loc": ["body", "suites", 0], "msg": "Input should be 'small', 'medium' or 'large'"}]}
-```
-
-```json
-{"detail": [{"type": "extra_forbidden", "loc": ["body", "suite"], "msg": "Extra inputs are not permitted"}]}
 ```
 
 ```text
@@ -312,7 +277,7 @@ retry-after: 5
 
 ### Read evaluations
 
-`GET /bots/{id}/evaluations` lists the evaluations of one bot, oldest first, and takes `limit` and `offset` as `GET /bots` does. `GET /evaluations/{id}` returns one. Both use the shape shown above.
+`GET /bots/{id}/evaluations` lists every evaluation of one bot. `GET /evaluations/{id}` returns one. Both use the shape shown above.
 
 ### Health
 
@@ -411,10 +376,6 @@ In production the API would only store bots and queue jobs. Workers on separate 
 | Encoding | Decode at the edge, `str` inside, UTF-8 bytes on disk and on every pipe | The interpreter parses the same bytes the user sent; no locale surprises | Text-mode files with the default encoding |
 | Storage | In memory, behind a `Store` class | Smallest option; one file to change for SQLite | SQLite, JSON files |
 | Errors | FastAPI's default shapes; validation errors do not echo the input | Already in the OpenAPI schema; a 100 KB source is not sent back | A custom error envelope |
-| Unknown body fields | Refused with `422` | A typo such as `suite` would otherwise run all three suites, and a client would come to depend on fields being ignored | Ignore them, the Pydantic default |
-| Lists | `limit` and `offset` on a plain JSON array, oldest first | Bounds the response (an evaluation carries every case result); adding query parameters breaks no client | A `{data, pagination}` envelope with a total count |
-| Created resources | `201` with a `Location` header | Points to the new resource; the move to `202` with `Location` stays an addition | Body only |
-| Retries | No idempotency key; the README says which routes are safe to send again | A key that the server accepts but does not fully honor is worse than none | An `Idempotency-Key` header stored with the result |
 | Observability | Standard `logging`, request ids, `/health` | A service that runs strangers' code needs a record of who ran what | Metrics and tracing (later) |
 
 Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) made FastAPI's default validation handler fail with a `500`, so the service has its own handler and a test for it. Limits are set inside the harness and not with `preexec_fn`, which Python documents as unsafe in a threaded program. A local-only server is still reachable from the browser on the same machine, so the service checks `Host` and `Origin`.
@@ -438,7 +399,7 @@ data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
 start.sh            starts the development server; x or Ctrl+C stops it
 docs/               openapi.json (exported OpenAPI document), scalar.png
-tests/              40 tests through the HTTP API, with real subprocesses and no mocks
+tests/              37 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. The tests use it to run with tiny inputs and short limits.

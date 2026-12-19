@@ -49,11 +49,9 @@ class Store:
             bot = self._bots.get(bot_id)
             return bot.model_copy() if bot else None
 
-    def list_bots(self, limit: int, offset: int) -> list[Bot]:
-        """Oldest first."""
+    def list_bots(self) -> list[Bot]:
         with self._lock:
-            bots = list(self._bots.values())
-            return [bot.model_copy() for bot in bots[offset : offset + limit]]
+            return [bot.model_copy() for bot in self._bots.values()]
 
     def token_hash(self, bot_id: int) -> str | None:
         with self._lock:
@@ -106,13 +104,12 @@ class Store:
             evaluation = self._evaluations.get(evaluation_id)
             return evaluation.model_copy() if evaluation else None
 
-    def list_evaluations(self, bot_id: int, limit: int, offset: int) -> list[Evaluation] | None:
-        """Evaluations for one bot, oldest first, or None if the bot does not exist."""
+    def list_evaluations(self, bot_id: int) -> list[Evaluation] | None:
+        """Evaluations for one bot, or None if the bot does not exist."""
         with self._lock:
             if bot_id not in self._bots:
                 return None
-            evaluations = [e for e in self._evaluations.values() if e.bot_id == bot_id]
-            return [e.model_copy() for e in evaluations[offset : offset + limit]]
+            return [e.model_copy() for e in self._evaluations.values() if e.bot_id == bot_id]
 
     def counts(self) -> tuple[int, int]:
         with self._lock:

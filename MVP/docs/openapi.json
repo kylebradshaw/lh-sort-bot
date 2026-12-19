@@ -7,6 +7,29 @@
   },
   "paths": {
     "/bots": {
+      "get": {
+        "tags": [
+          "bots"
+        ],
+        "summary": "List bots",
+        "operationId": "list_bots_bots_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Bot"
+                  },
+                  "type": "array",
+                  "title": "Response List Bots Bots Get"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "bots"
@@ -15,14 +38,14 @@
         "description": "The source is parsed, never run, at this point. The `edit_token` is shown in this response only.",
         "operationId": "create_bot_bots_post",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BotIn"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -31,69 +54,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BotCreated"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "bots"
-        ],
-        "summary": "List bots",
-        "description": "Oldest first.",
-        "operationId": "list_bots_bots_get",
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 200,
-              "minimum": 1,
-              "description": "Most bots to return",
-              "default": 50,
-              "title": "Limit"
-            },
-            "description": "Most bots to return"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Bots to skip",
-              "default": 0,
-              "title": "Offset"
-            },
-            "description": "Bots to skip"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Bot"
-                  },
-                  "title": "Response List Bots Bots Get"
                 }
               }
             }
@@ -402,7 +362,6 @@
           "evaluations"
         ],
         "summary": "List a bot's evaluations",
-        "description": "Oldest first.",
         "operationId": "list_evaluations_bots__bot_id__evaluations_get",
         "parameters": [
           {
@@ -413,33 +372,6 @@
               "type": "integer",
               "title": "Bot Id"
             }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 200,
-              "minimum": 1,
-              "description": "Most evaluations to return",
-              "default": 50,
-              "title": "Limit"
-            },
-            "description": "Most evaluations to return"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Evaluations to skip",
-              "default": 0,
-              "title": "Offset"
-            },
-            "description": "Evaluations to skip"
           }
         ],
         "responses": {
@@ -673,7 +605,6 @@
             ]
           }
         },
-        "additionalProperties": false,
         "type": "object",
         "required": [
           "source"
@@ -864,7 +795,6 @@
             ]
           }
         },
-        "additionalProperties": false,
         "type": "object",
         "title": "EvaluationIn"
       },

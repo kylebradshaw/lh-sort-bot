@@ -1,11 +1,9 @@
 import random
-import typing
 from concurrent.futures import ThreadPoolExecutor
 
 from app import auth, docs
 from app.evaluator import geometric_mean, summarize
-from app.config import SUITE_NAMES
-from app.models import STATUSES, CaseResult, Status, SuiteName
+from app.models import CaseResult
 from app.store import Store, random_name
 from conftest import BUILTIN, create
 
@@ -28,7 +26,7 @@ def test_health_reports_counts(client):
 
 
 def test_unhandled_error_is_a_generic_500_with_request_id(client, monkeypatch):
-    def explode(limit, offset):
+    def explode():
         raise RuntimeError("secret internal detail")
 
     monkeypatch.setattr(client.app.state.store, "list_bots", explode)
@@ -43,11 +41,6 @@ def test_concurrent_creates_get_distinct_ids():
         bots = list(pool.map(lambda _: store.create_bot(None, "def sort(a): return a", "hash"), range(200)))
     assert sorted(bot.id for bot in bots) == list(range(1, 201))
     assert store.counts() == (200, 0)
-
-
-def test_suite_and_status_names_match_the_api_types():
-    assert typing.get_args(SuiteName) == SUITE_NAMES
-    assert typing.get_args(Status) == STATUSES
 
 
 def test_geometric_mean():
