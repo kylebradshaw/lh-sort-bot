@@ -16,5 +16,5 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - All shared state lives in `Store` behind its lock. Never hold that lock across a subprocess call.
 - `app/harness.py` uses the standard library only; it runs with `python -I`.
 - Never log bot source or edit tokens.
-- Tests go through `TestClient` with real subprocesses and no mocks. Use the `make_client` fixture to override settings.
+- Tests go through `TestClient` with real subprocesses and no mocks. Pure functions may be tested directly, and `monkeypatch` is used only to force a `500`. Use the `make_client` fixture to override settings.
 - When behavior changes, update the README tables and examples from a real run.

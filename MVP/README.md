@@ -405,6 +405,7 @@ In production the API would only store bots and queue jobs. Workers on separate 
 | Path parameters in the docs | Each `bot_id` and `evaluation_id` has the example `1` | Scalar fills it in, so a test request never goes out with an empty path parameter; a test fails if a parameter has no example | Leave the field empty |
 | Created resources | `201` with a `Location` header | Points to the new resource; the move to `202` with `Location` stays an addition | Body only |
 | Retries | No idempotency key; the README says which routes are safe to send again | A key that the server accepts but does not fully honor is worse than none | An `Idempotency-Key` header stored with the result |
+| Startup | uvicorn calls the `create_app` factory (`--factory`); there is no module-level `app` | Importing `app.main` does not build the app and load the 57 cases, so the tests and the OpenAPI export start in 0.2 s instead of 1.2 s | `app = create_app()` at module level |
 | Observability | Standard `logging`, request ids, `/health` | A service that runs strangers' code needs a record of who ran what | Metrics and tracing (later) |
 
 Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) made FastAPI's default validation handler fail with a `500`, so the service has its own handler and a test for it. Limits are set inside the harness and not with `preexec_fn`, which Python documents as unsafe in a threaded program. A local-only server is still reachable from the browser on the same machine, so the service checks `Host` and `Origin`.
@@ -420,15 +421,16 @@ app/
   suite.py          input files, expected output, sorted() baselines
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
-  observability.py  logging, request-id middleware, 422 and 500 handlers
+  observability.py  logging; request-id and request-log middleware, which also builds the 500 response; the 422 handler
   docs.py           OpenAPI title, description and tags; documented error responses; the Scalar page; the robot favicon
   export_openapi.py writes docs/openapi.json
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
 start.sh            starts the development server; x or Ctrl+C stops it
-docs/               openapi.json (exported OpenAPI document), scalar.png
-tests/              42 tests through the HTTP API, with real subprocesses and no mocks
+docs/               openapi.json (exported OpenAPI document), ai-skills.md (the AI skills used), scalar.png
+runs/               an evaluation saved from a real run
+tests/              42 tests, mostly through the HTTP API with real subprocesses; a few call functions directly, and two use monkeypatch to force a 500
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.
@@ -448,4 +450,4 @@ tests/              42 tests through the HTTP API, with real subprocesses and no
 
 ## 8. AI tools used
 
-I used Claude Code (Anthropic) through the whole task: to challenge and refine the design plan, to work review feedback from two colleagues into that plan, and to write the code, the tests and this README from the plan. I leveraged Gemini Neon to consult with for skills auditing of the codebase. I made the design decisions, and I ran the service and the tests. The example responses and timings in this README come from real runs.
+I used Claude Code (Anthropic) through the whole task: to challenge and refine the design plan, to work review feedback from two colleagues into that plan, and to write the code, the tests and this README from the plan. I leveraged Gemini Neon to consult with for skills auditing of the codebase. I made the design decisions, and I ran the service and the tests. The example responses and timings in this README come from real runs. [docs/ai-skills.md](docs/ai-skills.md) lists the project-scoped skills and what each one changed.

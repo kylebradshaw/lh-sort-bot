@@ -3,18 +3,18 @@
 Per the assignment guidelines encouraging transparent use of AI development tools, this document records the AI tooling used to build the **Sort Bot Evaluation API** and the rationale behind each skill added to the repository.
 
 ## Primary Tool
-* **Claude Code (CLI)** — Used interactively from the project root for design review, scaffolding, test authoring, and documentation.
+- **Claude Code (CLI)**: used interactively from the project root for design review, scaffolding, test authoring, and documentation.
 
 ## Project-Scoped Agent Skills (`skills.sh`)
 
-Rather than loading a large, general-purpose bundle of prompts—which adds context noise and encourages over-engineering on a 2–3 hour assignment—this project intentionally uses a **lean set of 4–5 targeted skills** installed at project scope (`.claude/skills/` + `skills-lock.json`). Each skill maps directly to a core evaluation criterion in the specification.
+Rather than loading a large, general-purpose bundle of prompts, which adds context noise and encourages over-engineering on a 2–3 hour assignment, this project intentionally uses a **lean set of 4–5 targeted skills** installed at project scope (`.claude/skills/` + `skills-lock.json`). Each skill maps directly to a core evaluation criterion in the specification.
 
 | Skill | Source | Purpose in This Project | Assignment Alignment |
 | :--- | :--- | :--- | :--- |
 | `api-and-interface-design` | `addyosmani/agent-skills` | Guides REST resource modeling, HTTP status codes, consistent error schemas, and clean separation between API contracts and internal storage models. | **Clear API design & data modeling** (CRUD API + evaluation endpoints) |
-| `fastapi-templates` | `wshobson/agents` | Enforces a clean, modular backend layout (routers/controllers, services, models, validation) that is straightforward to read and modify live. | **Code organization, input validation & extensibility** for maintenance purposes |
-| `documentation-and-adrs` | `addyosmani/agent-skills` | Structures the README and lightweight Architecture Decision Records (ADRs) so trade-offs and rejected alternatives are captured clearly alongside the code. | **Documenting design choices & trade-offs** |
-| `excalidraw-diagram-generator` | `github/awesome-copilot` | Generates an editable `.excalidraw` architecture and evaluation-flow diagram stored in `docs/` for visual documentation and follow-up discussion. | **System diagramming & Excalidraw follow-up prep** |
+| `fastapi-templates` | `wshobson/agents` | Checks the layout against a production FastAPI template. The project keeps its flat layout, which already has the template's layers in small form; the review led to starting the server through the app factory. | **Code organization, input validation & extensibility** for maintenance purposes |
+| `documentation-and-adrs` | `addyosmani/agent-skills` | Checks the README, the plan and the decision tables against the code. The README section 6 table and the plan's numbered decisions record each choice and its rejected alternatives; there are no separate ADR files. | **Documenting design choices & trade-offs** |
+| `excalidraw-diagram-generator` | `github/awesome-copilot` | Kept for drawing the architecture and evaluation flow in Excalidraw during the interview follow-up. No diagram is committed yet; the README has a Mermaid sequence diagram of the evaluation flow. | **System diagramming & Excalidraw follow-up prep** |
 | `security-and-hardening` | `addyosmani/agent-skills` | Provides a lightweight threat-model checklist for executing user-submitted sorting code (timeouts, input bounds, subprocess isolation, and documenting production sandboxing trade-offs). | **Error handling, edge cases & safe execution of user-submitted bots** |
 
 ## Design Philosophy Behind This Setup
@@ -88,9 +88,26 @@ If you apply them, you still need to:
 
 result: The API review found four small fixes (reject unknown fields, add paging to lists, add Location headers, a name-drift test) and two README additions; the four fixes pass all tests in a scratch copy and your checkout is unchanged.
 
+**Outcome (2026-12-19):** Edits 1 to 6 went in and came out again the same day. The merge restarted the in-memory server, which lost every bot and token, and the new `422` checks refused requests a client was already sending. The second round left out paging (edit 2), because the in-memory store keeps lists small. Unknown-field rejection, the `Location` headers, the name-drift test and the two README notes stayed, and every path parameter gained the example `1` so Scalar fills it in. The lower-priority items stayed as talking points. Plan decisions 23 to 27 record the result.
+
 ### 2. `fastapi-templates`
 
-NOOP
+The review compared the code with the template and kept the layout. The project already has the template's layers in small form: `Store` is the repository, `Evaluator` the service, `models.py` the schemas, `config.py` the settings, `auth.py` the security code and `observability.py` the middleware. The rest of the template (an async database, routers, JWT, CORS and `lifespan`) is built for a larger app, and CORS would weaken the same-origin guard.
+
+**Outcome (2026-12-19):** One change came out of the review. The server starts through the app factory (`uvicorn app.main:create_app --factory`), so importing `app.main` takes 0.2 s instead of 1.2 s. Plan decision 28 records it.
 
 ### 3. `security-and-hardening`
 
+The review walked each trust boundary with the skill's threat-model process and tested every finding against the running code, with bots written to exploit the harness. The harness output is a trust boundary too: the bot shares a process with the harness, so it can write the result header itself.
+
+- A forged header could write any number of fake log lines, including terminal escape codes, and grow a set in server memory without limit.
+- A forged type name went into `detail` with no length cap, so one evaluation could hold hundreds of MB.
+- No response set security headers, so another site could frame `/scalar`, which shares the API's origin.
+
+**Outcome (2026-12-19):** All three are fixed. Only the four known limit names reach the log, a type name is cut to 40 characters, and every response carries `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff` and `Cache-Control: no-store`. Two tests cover the fixes, and both fail on the old code. The README threat model has rows for them and for memory growth. `pip-audit` found no known vulnerabilities in the installed packages. Rate limiting, CORS, a strict Content Security Policy for `/scalar` and a hashed lockfile stayed out: for a local-only tool they are unneeded or low priority.
+
+### 4. `documentation-and-adrs`
+
+The review checked the README, `.claude/CLAUDE.md`, the plan and this file against the code, and used git history to find documents older than the code they describe. The project already records decisions in two places, the README section 6 table and the numbered decisions in the plan, so it has no separate ADR folder.
+
+**Outcome (2026-12-19):** The README and `CLAUDE.md` were almost entirely accurate. Two lines changed: the test description ("no mocks") and the `observability.py` entry. The plan had not changed since the build, so it now matches the code: decisions 23 to 28, the layout, tests, status codes, threat model and start command. Its open memory-limit check now has a number: the merge sort example peaks at about 82 MB on the 500k case. The skill table in this file no longer promises ADRs or a committed Excalidraw diagram.

@@ -1,6 +1,6 @@
 # Sort Bot Evaluation API: MVP Plan
 
-Status: Built in `MVP/`. Revised after expert feedback. Decisions 1 to 18 stand, with changes to 2, 3, 6, 15, 16, 17 and 18. Decisions 19 to 22 are new. Decision 19 (edit tokens) is the only one that adds API surface; confirm it before coding.
+Status: Built in `MVP/`, and updated on 2026-12-19 to match the code. The expert feedback changed decisions 2, 3, 6, 15, 16, 17 and 18 and added 19 to 22. Reviews after the build changed 16, 17 and 18 and added 23 to 28; they also updated the layout, tests, status codes, evaluation flow and threat model below. README section 6 is the reviewer-facing copy of the decision table.
 
 ## Goals
 
@@ -57,13 +57,19 @@ Estimated extra build time: about 45 minutes (tokens 15, logging and health 15, 
 | 13b | Score | Geometric mean over cases of `bot_ns / builtin_ns`; 1.0 matches `sorted()`, lower is better; each case also stores its `ratio` | Depends on the machine less than raw time does; one bad case cannot dominate; per-case ratios show where each algorithm is strong or weak | Geometric mean of raw time; arithmetic mean of ratios |
 | 14 | Errors and ids | FastAPI default errors (`{"detail": ...}` for 401, 403 and 404, list of field errors for 422); integer ids from a per-type counter | Idiomatic and already in the OpenAPI schema with no extra code; readable curl examples; `int` path parameters validate for free | Custom envelope; RFC 9457 problem details; UUID4; prefixed ids |
 | 15 | Concurrency | One non-blocking evaluation lock; a busy evaluator returns `503` with `Retry-After: 5`; CRUD never waits for the evaluation lock and takes only the short `Store` lock (decision 20); a bot deleted mid-run returns `404` and the result is discarded | Keeps timing accurate; the response time has a known limit; the client learns why it was refused | Blocking lock; no lock |
-| 16 | Layout | Flat `app/` package with one module per concern; `data/` committed; four example bots; `requirements.txt`; environment variables override config | Each file answers one question; most live-coding changes touch one or two files; it runs right after cloning | Two files; layered routers, services and repositories |
-| 17 | Tests | About 20 pytest tests through `TestClient`, no mocks, real harness subprocess, tiny fixture inputs, short limits; app factory `create_app(settings)` with a frozen `Settings` dataclass whose defaults come from the environment | A fast safety net for the live session; proves every behavior the README claims | No tests; broad per-module coverage |
-| 18 | README | One `README.md`, about 300 lines, with eight sections; example responses captured from real runs; one Mermaid sequence diagram | Easiest for a reviewer; covers every item the brief asks for; real numbers match what a reviewer sees | Separate `DESIGN.md`; relying on `/docs` alone |
+| 16 | Layout | Flat `app/` package with one module per concern; `data/` committed; four example bots; `requirements.txt`; environment variables override config; `start.sh` for development; the exported OpenAPI document in `docs/` | Each file answers one question; most live-coding changes touch one or two files; it runs right after cloning | Two files; layered routers, services and repositories |
+| 17 | Tests | 42 pytest tests, mostly through `TestClient` with the real harness subprocess, tiny fixture inputs and short limits; pure functions are tested directly, and `monkeypatch` is used only to force a `500`; app factory `create_app(settings)` with a frozen `Settings` dataclass whose defaults come from the environment | A fast safety net for the live session; proves every behavior the README claims | No tests; broad per-module coverage |
+| 18 | README | One `README.md`, about 450 lines, with eight sections; example responses captured from real runs; one Mermaid sequence diagram | Easiest for a reviewer; covers every item the brief asks for; real numbers match what a reviewer sees | Separate `DESIGN.md`; relying on `/docs` alone |
 | 19 | Ownership | `POST /bots` returns an `edit_token` once; `PUT` and `DELETE` need `Authorization: Bearer <token>`; reads and evaluations stay open | Answers "who is the submitter" without accounts: nobody else can overwrite or delete a bot, in about 20 lines | Accounts and login (later); a client-set `X-User` header (anyone can fake it); no ownership |
 | 20 | Thread safety | One `threading.Lock` inside `Store` around every read and write; the evaluator copies the bot's source and version under that lock, then runs without it; one server process | Handlers run on threadpool threads, so the id counters and dicts are shared state; a snapshot means a `PUT` during a run cannot change what is being measured | No lock ("the GIL will do"); a lock per bot; `asyncio.Lock` (wrong tool for threads) |
 | 21 | Subprocess limits | Isolated interpreter (`-I`), scrubbed environment, temporary working directory, own process group killed on timeout, CPU, memory and file-size limits set by the harness, output to size-capped files | Cheap damage control for accidents and lazy abuse; this is not a sandbox and the README says so | No limits; a container or microVM per run (the production answer, outside a 3 hour budget); `preexec_fn` (unsafe with threads) |
 | 22 | Logging and health | Standard `logging`, one `key=value` line per request and per evaluation, a request id on each line and in `X-Request-ID`; `GET /health`; unhandled errors logged with a traceback and returned as a generic `500` | You cannot operate a service that runs strangers' code without a record of who ran what and how it ended; no new dependency | `print`; structured JSON logs, Prometheus metrics, OpenTelemetry (next steps) |
+| 23 | Unknown body fields | `BotIn` and `EvaluationIn` refuse unknown fields with `422` (`extra="forbid"`) | A typo such as `suite` for `suites` would otherwise run all three suites; no client comes to rely on a field that does nothing | Ignoring unknown fields, the Pydantic default |
+| 24 | Lists | `GET /bots` and `GET /bots/{id}/evaluations` return every item, oldest first, as a plain array; a test pins the order | The store is in memory, local and cleared on restart, so lists stay small; `limit` and `offset` can be added later as optional parameters without breaking a client | `limit` and `offset` now (tried and dropped: more than this scale needs, and an empty `?limit=` from a docs page gave `422`) |
+| 25 | Created resources | Both `201` responses carry a `Location` header: `/bots/{id}` and `/evaluations/{id}` | Points to the new resource; the later move to `202` with `Location` becomes an addition and not a breaking change | Body only, as this plan first said |
+| 26 | Path parameters in the docs | Every `bot_id` and `evaluation_id` has the OpenAPI example `1` | Scalar fills it in, so a test request from the docs page never goes out with an empty path | No example |
+| 27 | Retries | No idempotency key; the README says which routes are safe to send again | A key that the server accepts but does not fully honor is worse than none | An `Idempotency-Key` header stored with the result |
+| 28 | Startup | No module-level `app`; uvicorn calls the factory with `uvicorn app.main:create_app --factory` | Importing `app.main` no longer builds the app and loads the 57 cases, so the tests and the OpenAPI export start in 0.2 s instead of 1.2 s | `app = create_app()` at module level |
 
 ### Decision 3 details
 
@@ -73,13 +79,14 @@ Encoding follows the "byte sandwich": decode bytes at the edge, work with `str` 
 - Validate, in this order, each failure a `422`: `source` is not empty; `source.encode("utf-8")` succeeds (a lone surrogate from an escape such as `\ud800` fails here); the encoded length is at most `max_source_bytes`, counted in bytes and not characters; there is no NUL character; `ast.parse(source)` succeeds. `ast.parse` only parses and never runs the code. Catch `SyntaxError`, `ValueError` and `RecursionError`, and put the line number in the message.
 - The check does not require a top-level `def sort`, because `sort = sorted` is a valid bot. A missing or non-callable `sort` shows up at evaluation as `error` with a clear `detail`.
 - Out: write the bot with `Path.write_bytes(source.encode("utf-8"))`. Never use the locale default encoding. Python reads source files as UTF-8, so the bytes on disk are what the interpreter parses.
-- Pipes and files to the subprocess are bytes. Input files are read in binary mode and each raw line goes to stdin unchanged. The harness writes its result through `sys.stdout.buffer`. The stderr tail is decoded with `errors="replace"` so a bot cannot crash the server with invalid bytes.
+- Pipes and files to the subprocess are bytes. Input files are read in binary mode and each raw line goes to stdin unchanged. The harness writes its result as bytes through a private handle on the original stdout. The stderr tail is decoded with `errors="replace"` so a bot cannot crash the server with invalid bytes.
 
 ### Decision 10 details
 
 - `sort` must return a list. A return of `None` is `wrong_output` with the detail "sort() returned None; return the sorted list".
 - Each `CaseResult` has a `detail` field. It is empty for `ok`, holds the last 500 characters of stderr for `error`, and gives a short reason for `wrong_output`.
 - The harness sends the bot's own `print()` output to stderr, so it cannot break the harness output.
+- A return that is not a list is `wrong_output` with the detail "sort() returned <type>; return a list". The type name is cut to 40 characters, because the bot can write the harness header itself.
 
 ### Decision 13b details
 
@@ -101,14 +108,14 @@ Encoding follows the "byte sandwich": decode bytes at the edge, work with `str` 
 - The `Store` lock is held only for dict and counter operations, never across a subprocess call.
 - `Store` methods return copies (Pydantic `model_copy`), so a handler never serializes an object that another thread is changing.
 - The evaluation lock stays a separate `threading.Lock` taken with `acquire(blocking=False)` and released in `finally`.
-- Both locks and the store live in one process. The README says to run one worker (`uvicorn app.main:app`, no `--workers`), and names a database plus a queue as the way to scale past that.
+- Both locks and the store live in one process. The README says to run one worker (`uvicorn app.main:create_app --factory`, no `--workers`), and names a database plus a queue as the way to scale past that.
 
 ### Decision 21 details
 
 - Command: `sys.executable -I harness.py <bot path>`. `-I` ignores `PYTHON*` environment variables and the user site directory, and keeps the working directory off `sys.path`. The harness loads the bot by path with `importlib`.
 - `env` holds only what the interpreter needs, so server secrets in the environment do not reach bot code. `cwd` is the per-evaluation temporary directory.
 - `start_new_session=True` puts the run in its own process group. On timeout the server kills the group, so children the bot started die too.
-- The harness calls `resource.setrlimit` before it imports the bot: CPU seconds (`case_timeout_s` plus 1), address space (`memory_limit_mb`), file size (`max_output_bytes`), and a process count of 0 so the bot cannot fork. A non-root process cannot raise a hard limit again. Limits are set in the harness and not through `preexec_fn`, which is unsafe in a threaded server. Any limit the platform refuses is skipped and logged once; macOS does not enforce the address-space limit reliably.
+- The harness calls `resource.setrlimit` before it imports the bot: CPU seconds (`case_timeout_s` plus 1), address space (`memory_limit_mb`), file size (`max_output_bytes`), and a process count of 0 so the bot cannot fork. A non-root process cannot raise a hard limit again. Limits are set in the harness and not through `preexec_fn`, which is unsafe in a threaded server. Any limit the platform refuses is skipped and logged once. macOS refuses the address-space limit, so the server logs `limit_not_enforced limit=RLIMIT_AS` there.
 - stdout and stderr go to files in the temporary directory, not pipes. The file-size limit caps them, the server reads the result and only the stderr tail, and there is no pipe deadlock.
 - A case that hits a limit is an `error` or a `timeout` for that case. It is never a server failure.
 
@@ -128,46 +135,52 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Threat | MVP | Production answer |
 | --- | --- | --- |
 | Infinite loop or slow bot | Per-case timeout, CPU limit, evaluation budget | Same, enforced by the sandbox |
-| Memory or disk exhaustion | Address-space and file-size limits (best effort on macOS) | cgroup limits |
+| Memory or disk exhaustion | Address-space and file-size limits; macOS refuses the memory limit, and the server logs that | cgroup limits |
 | Bot crashes | Process isolation; recorded as `error` | Same |
 | Bot starts other processes or a fork bomb | Process limit of 0 set by the harness; process group killed after every case | PID namespace; the whole sandbox is destroyed after the run |
-| A web page in the developer's browser calls the local API (DNS rebinding, cross-site request) | `Host` allow-list and `Origin` check | Authentication on every route |
+| A web page in the developer's browser calls the local API (DNS rebinding, cross-site request) | `Host` allow-list and an exact same-origin check on `Origin` | Authentication on every route |
+| Another site frames `/scalar`, which shares the API's origin, and tricks a click on **Send** | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every response; `Cache-Control: no-store` keeps the edit token out of caches | Same, plus a full Content Security Policy |
 | Bot reads server secrets from the environment | Scrubbed `env` | Separate worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user, empty scratch directory |
 | Bot uses the network | Not defended | No network interface in the sandbox |
 | Bot forges its own time: it shares a process with the harness, so it can patch the clock or print a fake result and exit | Not defended; `wall_ms`, measured by the server, is the cross-check a human can read | Time from outside the bot's process and reject results where `time_ms` and `wall_ms` disagree |
+| Bot forges the rest of the harness header to flood the log or the stored result | Only the four limit names the harness sets reach the log; a type name is cut to 40 characters | Read results from outside the bot's process |
 | Someone overwrites or deletes another person's bot | Edit token (decision 19) | Accounts, sessions, audit log |
 | Someone floods the single evaluator | `503` with `Retry-After`; no rate limit | Queue, per-user quotas, rate limits |
 | Oversized or malformed submissions | 100 KB limit in bytes, UTF-8 and syntax checks | Same, plus a request body limit at the proxy |
+| Bots and evaluations fill server memory | Not defended: every bot and evaluation stays in memory until a restart, with no cap on the count, and any local caller can create more | A database with retention limits and per-user quotas |
 
 The production shape: the API only stores bots and queues jobs. Workers on separate hosts run each bot in a throwaway container or microVM (gVisor, Firecracker) with no network, a read-only file system, an unprivileged user and cgroup limits.
 
 ## Layout
 
 ```text
-sort-bot/
+MVP/
   app/
     main.py           routes only; handlers call store or evaluator
     models.py         Pydantic models: BotIn, Bot, BotCreated, EvaluationIn, Evaluation, CaseResult, Summary
     store.py          in-memory Store with its lock, id counters, random name generator
-    auth.py           edit token: create, hash, verify; the require_owner dependency
+    auth.py           edit token: create, hash, verify; the require_owner dependency; the local-only guard; the security headers
     suite.py          load input files, expected output, sorted() baselines
     evaluator.py      evaluation lock, run loop, harness call, status mapping, ratio and score
     harness.py        the only code that runs in the subprocess; sets resource limits
-    observability.py  logging setup, request-id middleware, 500 handler
-    docs.py           OpenAPI metadata, documented error responses, the Scalar page at /scalar
+    observability.py  logging setup, request-id and request-log middleware (which also builds the 500 response), 422 handler
+    docs.py           OpenAPI metadata, documented error responses, the Scalar page at /scalar, the robot favicon
     export_openapi.py writes docs/openapi.json, the committed OpenAPI document
     config.py         constants and data directory, overridable by environment variable
   data/               inputs_small.txt, inputs_medium.txt, inputs_large.txt
   examples/           builtin.py, merge.py, bubble.py, broken.py
+  docs/               openapi.json, ai-skills.md, scalar.png
+  runs/               an evaluation saved from a real run
   tests/
+  start.sh            starts the development server and restarts it when app/ changes
   README.md
   requirements.txt
 ```
 
 Example bots: `builtin.py` returns `sorted(arr)` and should score about 1.0; `merge.py` is a reference merge sort; `bubble.py` shows `timeout` and `skipped`; `broken.py` drops an element to show `wrong_output`.
 
-`config.py` holds a frozen `Settings` dataclass (see Settings below). `main.py` exposes `create_app(settings=None)` and `app = create_app()` for `uvicorn`.
+`config.py` holds a frozen `Settings` dataclass (see Settings below). `main.py` exposes `create_app(settings=None)` and no module-level `app`; uvicorn calls the factory (decision 28).
 
 `requirements.txt`: `fastapi`, `uvicorn`, `pytest`, `httpx2`, each pinned to the tested version. `httpx2` replaces `httpx` because the current Starlette test client imports it first and warns that plain `httpx` is deprecated. Tokens, logging, resource limits and syntax checks all use the standard library.
 
@@ -179,12 +192,14 @@ The fixture writes three short lines per suite to a temporary directory and sets
 | --- | --- |
 | Bot CRUD | Create, get, list; `PUT` raises `version` on a source change but not on a rename; delete cascades to evaluations; a random name when none is given |
 | Ownership | `PUT` and `DELETE` give `401` with no token and `403` with a wrong one; the right token works; `edit_token` appears only in the create response |
-| Errors | `404` for a missing bot or evaluation; `422` for empty source, a syntax error, an unknown suite, a non-integer id |
+| Errors | `404` for a missing bot or evaluation; `422` for empty source, a syntax error, an unknown suite, an unknown body field, a non-integer id |
 | Encoding | A bot whose source holds non-ASCII text (a comment and a string) comes back byte-for-byte equal and evaluates `ok`; the size limit counts bytes |
 | Evaluation statuses | `builtin` gives all `ok` and a non-null score; `broken` gives `wrong_output`; a `raise` gives `error` with stderr in `detail`; `while True` gives `timeout`; budget exhaustion gives `skipped`; a bot that floods stderr gives a bounded `detail` |
 | Concurrency | `503` while the test holds the evaluation lock; 50 creates from a thread pool give 50 distinct ids; a `PUT` during a run leaves the evaluation on the old `bot_version` |
 | Observability | Every response has `X-Request-ID`; `GET /health` reports `evaluator_busy`; an evaluation writes a log line with the bot id and no source |
 | Pure functions | Geometric-mean score, including `null` when a case fails; name generator with a fixed seed; token hash and verify |
+| API contract | Both `201` responses carry `Location`; lists come back oldest first; the suite and status names match the API types; the committed OpenAPI document is current and every path parameter has an example; the docs pages and the favicon load |
+| Security | Other hosts and lookalike origins are refused; every response, including `400`, `403`, `404` and `500`, carries the security headers; a bot cannot start another process; a bot that forges the harness header cannot add log lines or store a long `detail` |
 
 ## Data model
 
@@ -235,20 +250,23 @@ Ids are integers from a per-type counter, starting at 1.
 
 | Situation | Response |
 | --- | --- |
-| `POST /bots` | `201` with the bot and its `edit_token`; no `Location` header |
+| `POST /bots` | `201` with the bot, its `edit_token` and a `Location` header |
+| `POST /bots/{id}/evaluations` | `201` with the evaluation and a `Location` header |
 | Missing bot on any `/bots/{id}` route, including its evaluations list | `404` |
 | Missing evaluation | `404` |
 | `PUT` or `DELETE` with no bearer token | `401` with `WWW-Authenticate: Bearer` |
 | `PUT` or `DELETE` with the wrong token | `403` |
-| Bad body, unknown suite, non-integer id | `422` |
+| Bad body, unknown body field, unknown suite, non-integer id | `422` |
 | `source` over 100 KB, not valid UTF-8, holding NUL, or not valid Python syntax | `422` with the reason |
 | `DELETE /bots/{id}` | `204`, no body |
 | Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
 | Unhandled server error | `500` with `request_id`; traceback in the log only |
+| `Host` header not in the allow-list | `400` with a plain-text body from Starlette's `TrustedHostMiddleware` |
+| `Origin` that is not this server's own origin | `403` |
 
-Every response carries `X-Request-ID`.
+Every response carries `X-Request-ID` and the security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. The list routes return every item, oldest first.
 
 ## Evaluation flow
 
@@ -256,7 +274,7 @@ Every response carries `X-Request-ID`.
 2. On `POST /bots/{id}/evaluations`, try the evaluation lock without waiting; if it is held, return `503`. Otherwise copy the bot's source and `version` under the `Store` lock, log the start, and write the source as UTF-8 bytes to a temporary directory.
 3. For each selected case, if the 60 s budget is spent, record `skipped`. Otherwise run `sys.executable -I harness.py <bot path>` in its own process group, with a scrubbed environment, the temporary directory as `cwd`, the raw line on stdin, stdout and stderr sent to files, and a 5 s timeout. On timeout, kill the process group.
 4. The harness sets its resource limits, parses stdin, imports the bot, times `sort(arr)`, and writes the elapsed nanoseconds and the result in a fixed format.
-5. The server records `wall_ms` and compares the output to the expected value. It then sets the status: `timeout` if the subprocess was killed, `error` on a non-zero exit, `wrong_output` on a mismatch, and `ok` otherwise. It logs each case that is not `ok`.
+5. The server records `wall_ms` and compares the output to the expected value. It then sets the status: `timeout` if the subprocess was killed, `error` on a non-zero exit, `wrong_output` on a mismatch, and `ok` otherwise. It logs each case that is not `ok`. The bot can write the harness header itself, so only known limit names from it reach the log, and a type name is cut to 40 characters.
 6. The server computes each case's `ratio`, builds the summary and score, releases the evaluation lock in `finally`, and logs the end. If the bot was deleted during the run, it returns `404`. Otherwise it stores the evaluation and returns `201`.
 
 ## Settings
@@ -277,7 +295,7 @@ Fields of the `Settings` dataclass in `config.py`.
 | `baseline_repeats` | 5 | none |
 | `retry_after_s` | 5 | none |
 
-Check `memory_limit_mb` against the merge sort example on the 500k case before the default is fixed.
+Checked on 2026-12-19: the merge sort example peaks at about 82 MB resident on the 500k case, well under the 1,024 MB default. Measured on macOS, which refuses the limit itself.
 
 ## Measured numbers
 
@@ -293,14 +311,14 @@ Measured on the development machine with Python 3.
 
 ## README outline
 
-1. Run it: venv, `pip install -r requirements.txt`, `uvicorn app.main:app` (one worker, bound to `127.0.0.1`), `pytest -q`, the four environment variables, a note that startup takes about 2 s, and a sample log line.
+1. Run it: `./start.sh`, or by hand: venv, `pip install -r requirements.txt`, `uvicorn app.main:create_app --factory` (one worker, bound to `127.0.0.1`), `pytest -q`, the four environment variables, a note that startup takes about 2 s, and a sample log line.
 2. Quickstart: curl and jq commands that create `examples/builtin.py`, keep the `edit_token`, evaluate the bot on `small`, and show the summary.
-3. API reference: the endpoint table, the status code table, one request and response for each route, and a link to `/docs`.
+3. API reference: the endpoint table, the status code table, which routes are safe to retry, one request and response for each route, and links to `/scalar`, `/docs`, `/redoc` and the committed `docs/openapi.json`.
 4. How evaluation works: the harness, what `time_ms` and `wall_ms` measure, the correctness check, the five statuses, the score formula, and a Mermaid sequence diagram of client, API, lock and harness subprocess.
 5. Security and threat model: a warning that this service runs untrusted code and must not be exposed; the threat table; the production shape.
 6. Design decisions and trade-offs: the decision table from this plan, cut down to choice, reason and alternative. It includes why a subprocess and not threads or async, thread safety, ownership, and UTF-8 handling.
 7. What I'd do next: the list below.
-8. AI tools used: which tools and what each was used for.
+8. AI tools used: which tools and what each was used for; the project-scoped skills and what each changed are in `docs/ai-skills.md`.
 
 For the interview, practice drawing the evaluation flow and the production shape in Excalidraw. It is not part of the submission.
 
@@ -316,6 +334,7 @@ These are also likely live-coding prompts.
 - Timing from outside the bot's process, so a bot cannot forge `time_ms`.
 - A `language` field with an interpreter map.
 - A client-set timeout with a server cap.
-- SQLite persistence behind the same `Store` methods, which also lifts the one-worker limit.
+- SQLite persistence behind the same `Store` methods, which also lifts the one-worker limit, with `limit` and `offset` on the list routes once stored data outlives a restart.
+- Several runs per case and the median, to reduce noise on small inputs.
 - A leaderboard ranked by `score`, filtered by `suites`.
 - `PATCH` for partial updates.
