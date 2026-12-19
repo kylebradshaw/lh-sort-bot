@@ -1,7 +1,7 @@
 import random
 from concurrent.futures import ThreadPoolExecutor
 
-from app import auth
+from app import auth, docs
 from app.evaluator import geometric_mean, summarize
 from app.models import CaseResult
 from app.store import Store, random_name
@@ -87,3 +87,29 @@ def test_requests_from_other_hosts_and_origins_are_refused(client):
         assert client.post("/bots", json=body, headers={"Origin": other_origin}).status_code == 403
     assert client.post("/bots", json=body, headers={"Origin": "http://localhost"}).status_code == 201
     assert client.app.state.store.counts() == (1, 0)
+
+
+def test_openapi_document_describes_the_api(client):
+    document = client.get("/openapi.json").json()
+    assert document["info"]["title"] == "Sort Bot Evaluation API"
+    assert [tag["name"] for tag in document["tags"]] == ["bots", "evaluations", "service"]
+    put = document["paths"]["/bots/{bot_id}"]["put"]
+    assert {"200", "401", "403", "404", "422"} <= set(put["responses"]) and put["security"]
+    assert "503" in document["paths"]["/bots/{bot_id}/evaluations"]["post"]["responses"]
+    assert "/scalar" not in document["paths"]
+
+
+def test_documentation_pages_are_served(client):
+    scalar = client.get("/scalar")
+    assert scalar.status_code == 200 and scalar.headers["content-type"].startswith("text/html")
+    assert docs.SCALAR_SCRIPT in scalar.text and docs.SCALAR_INTEGRITY in scalar.text
+    assert '"/openapi.json"' in scalar.text and "proxy" not in scalar.text
+    assert "showDeveloperTools: 'never'" in scalar.text and "telemetry: false" in scalar.text
+    assert client.get("/docs").status_code == 200
+    assert client.get("/redoc").status_code == 200
+
+
+def test_committed_openapi_file_is_current():
+    from app.export_openapi import OPENAPI_FILE, openapi_text
+
+    assert OPENAPI_FILE.read_text(encoding="utf-8") == openapi_text(), "run: python -m app.export_openapi"

@@ -1,0 +1,87 @@
+"""API documentation: OpenAPI metadata and the Scalar page.
+
+FastAPI builds the OpenAPI document and serves it at /openapi.json, with Swagger UI at /docs
+and ReDoc at /redoc. This module adds the text that document shows and a Scalar page at /scalar.
+"""
+
+import html
+import json
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+from .models import Error
+
+TITLE = "Sort Bot Evaluation API"
+VERSION = "0.1.0"
+DESCRIPTION = """
+Submit Python sort bots and time them against the provided inputs.
+
+**This service runs the code you submit. Use it on your own machine only.**
+
+A bot is Python source that defines `sort(arr)` and returns the sorted list. Create one with
+`POST /bots`, keep the `edit_token` from the response, then run it with
+`POST /bots/{bot_id}/evaluations`.
+
+Each input case ends as `ok`, `wrong_output`, `error`, `timeout` or `skipped`. The `score` is the
+geometric mean of the bot's time divided by the time of Python's built-in `sorted()`: 1.0 matches
+`sorted()`, and lower is better. It is `null` unless every case passed.
+
+Every response carries an `X-Request-ID` header that matches a line in the server log.
+"""
+
+TAGS = [
+    {"name": "bots", "description": "Create, read, update and delete sort bots."},
+    {"name": "evaluations", "description": "Run a bot against the input suites and read the results."},
+    {"name": "service", "description": "Service status."},
+]
+
+# Error responses, for the `responses=` argument of a route. FastAPI adds 422 by itself.
+NOT_FOUND = {404: {"model": Error, "description": "The bot or evaluation does not exist"}}
+OWNER_ONLY = {
+    401: {"model": Error, "description": "No bearer token was sent"},
+    403: {"model": Error, "description": "The token is not this bot's edit token"},
+    **NOT_FOUND,
+}
+EVALUATOR_BUSY = {
+    503: {"model": Error, "description": "Another evaluation is running; see the Retry-After header"},
+    **NOT_FOUND,
+}
+
+# The Scalar script is pinned to one version and checked against this hash by the browser,
+# because the page shares an origin with an API that runs code.
+SCALAR_VERSION = "1.89.0"
+SCALAR_SCRIPT = f"https://cdn.jsdelivr.net/npm/@scalar/api-reference@{SCALAR_VERSION}/dist/browser/standalone.js"
+SCALAR_INTEGRITY = "sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB"
+
+
+def scalar_page(title: str, openapi_url: str) -> str:
+    return f"""<!doctype html>
+<html>
+  <head>
+    <title>{html.escape(title)}</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="{SCALAR_SCRIPT}" integrity="{SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
+    <script>
+      Scalar.createApiReference('#app', {{
+        url: {json.dumps(openapi_url)},
+        // This is a local API that runs code: no hosted extras, no AI chat, no event capture.
+        showDeveloperTools: 'never',
+        hideClientButton: true,
+        agent: {{ disabled: true }},
+        telemetry: false,
+      }})
+    </script>
+  </body>
+</html>
+"""
+
+
+def install(app: FastAPI) -> None:
+    @app.get("/scalar", include_in_schema=False, response_class=HTMLResponse)
+    def scalar():
+        return scalar_page(app.title, app.openapi_url)
