@@ -1,0 +1,10 @@
+const counts = new Map()
+for (const value of values) {
+  counts.set(value, (counts.get(value) ?? 0) + 1)
+}
+
+const result = []
+for (const key of [...counts.keys()].sort((a, b) => a - b)) {
+  for (let i = 0; i < counts.get(key); i++) result.push(key)
+}
+return result
