@@ -15,6 +15,13 @@ The quick way is the start script. On the first run it creates `.venv` and insta
 PORT=9000 ./start.sh  # another port
 ```
 
+To fill the running server with example bots and one evaluation for each, run the seed script in a second terminal. It is safe to run again; section 2 has the details.
+
+```bash
+./seed.sh            # the server on http://127.0.0.1:8000
+PORT=9000 ./seed.sh  # another port
+```
+
 Or do the same steps by hand, without auto-restart:
 
 ```bash
