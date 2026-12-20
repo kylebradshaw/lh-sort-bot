@@ -580,7 +580,6 @@ app/
 data/               the three input files
 examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
-<<<<<<< HEAD
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
 docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
