@@ -6,7 +6,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 
 - Set up: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - Run: `./start.sh` (sets up `.venv`, reloads on change, `x` or Ctrl+C stops it) or `.venv/bin/uvicorn app.main:create_app --factory` (one worker only; there is no module-level `app`)
-- Test: `.venv/bin/pytest -q` (43 tests, about 6 seconds)
+- Test: `.venv/bin/pytest -q` (46 tests, about 6 seconds)
 - Seed: `./seed.sh` while the server is up loads every bot in `examples/` and evaluates each on the small suite; it skips bots (by name) and evaluations that exist, so it is safe to run again. A new example file must be added to `SEED_BOTS` in `app/seed.py` or a test fails
 - OpenAPI export: `.venv/bin/python -m app.export_openapi` after any change to a route or model; a test fails when `docs/openapi.json` is out of date
 
@@ -16,6 +16,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - Handlers in `app/main.py` are plain `def` and only call the store or the evaluator.
 - All shared state lives in `Store` behind its lock. Never hold that lock across a subprocess call.
 - `app/harness.py` uses the standard library only; it runs with `python -I`.
+- `GET /evaluations` gives JSON to API clients and a page from `app/pages.py` to a browser (`Accept: text/html`); `v` picks the page. Pages are plain server-built HTML with no script, and every bot name goes through `html.escape`.
 - Never log bot source or edit tokens.
 - Tests go through `TestClient` with real subprocesses and no mocks. Use the `make_client` fixture to override settings.
 - When behavior changes, update the README tables and examples from a real run.

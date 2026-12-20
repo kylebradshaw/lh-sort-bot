@@ -168,3 +168,45 @@ def test_a_forged_harness_header_cannot_flood_the_log_or_the_result(client, capl
     bot, _ = create(client, source=forge_kind)
     detail = evaluate(client, bot["id"])["results"][0]["detail"]
     assert detail == "sort() returned " + "A" * 40 + "; return a list"
+
+
+def test_all_evaluations_are_listed_without_case_results(client):
+    create(client, name="first")
+    create(client, source=BROKEN, name="second")
+    evaluate(client, 1), evaluate(client, 2), evaluate(client, 1, suites=("small", "medium"))
+    rows = client.get("/evaluations").json()
+    assert [(row["id"], row["bot_id"], row["bot_name"]) for row in rows] == [(1, 1, "first"), (2, 2, "second"), (3, 1, "first")]
+    assert "results" not in rows[0] and rows[0]["summary"]["score"] > 0 and rows[1]["summary"]["score"] is None
+
+
+def test_all_evaluations_can_be_filtered_by_suites_and_bot(client):
+    create(client), create(client)
+    evaluate(client, 1), evaluate(client, 2), evaluate(client, 1, suites=("small", "medium"))
+
+    def ids(query):
+        return [row["id"] for row in client.get(f"/evaluations?{query}").json()]
+
+    assert ids("suites=small") == [1, 2]
+    assert ids("suites=medium,small") == [3], "the order in the query does not matter"
+    assert ids("suites=large") == []
+    assert ids("bot_id=1") == [1, 3]
+    assert ids("bot_id=1&suites=small") == [1]
+    assert ids("bot_id=99") == []
+    assert client.get("/evaluations?suites=huge").status_code == 422
+    assert client.get("/evaluations?v=3").status_code == 422
+
+
+def test_a_browser_gets_a_comparison_page(client):
+    create(client, name="<b>bold</b>")
+    create(client, source=BROKEN, name="broken")
+    evaluate(client, 1), evaluate(client, 2)
+    browser = {"Accept": "text/html,application/xhtml+xml"}
+    ranking = client.get("/evaluations", headers=browser)
+    assert ranking.status_code == 200 and ranking.headers["content-type"].startswith("text/html")
+    assert "Evaluations: ranking" in ranking.text and "3 wrong_output" in ranking.text
+    assert "&lt;b&gt;bold&lt;/b&gt;" in ranking.text and "<b>bold</b>" not in ranking.text
+    assert ranking.text.index("bold") < ranking.text.index("broken (bot 2)"), "the scored bot is ranked first"
+    by_suite = client.get("/evaluations?v=2", headers=browser)
+    assert "Evaluations: bot by suite" in by_suite.text and "not all cases passed" in by_suite.text
+    assert "not run" in by_suite.text
+    assert client.get("/evaluations?v=2").headers["content-type"] == "application/json"

@@ -4,7 +4,7 @@ import random
 import threading
 from datetime import datetime, timezone
 
-from .models import Bot, CaseResult, Evaluation, Summary
+from .models import Bot, CaseResult, Evaluation, EvaluationRow, Summary
 
 _FIRST = ("Triage", "Stat", "Vital", "Scrub", "Clinic", "Pulse", "Chart", "Suture", "Consult", "Rounds")
 _SECOND = ("Pivot", "Merge", "Heap", "Bubble", "Radix", "Shell", "Bucket", "Quick", "Insert", "Tim")
@@ -111,6 +111,32 @@ class Store:
             if bot_id not in self._bots:
                 return None
             return [e.model_copy() for e in self._evaluations.values() if e.bot_id == bot_id]
+
+    def evaluation_rows(self, suites: list[str] | None, bot_id: int | None) -> list[EvaluationRow]:
+        """Every evaluation without its case results, oldest first. Both filters are optional.
+
+        suites keeps the evaluations that ran exactly those suites, because a score is only
+        comparable over the same inputs.
+        """
+        with self._lock:
+            rows = []
+            for evaluation in self._evaluations.values():
+                if bot_id is not None and evaluation.bot_id != bot_id:
+                    continue
+                if suites is not None and evaluation.suites != suites:
+                    continue
+                rows.append(
+                    EvaluationRow(
+                        id=evaluation.id,
+                        bot_id=evaluation.bot_id,
+                        bot_name=self._bots[evaluation.bot_id].name,
+                        bot_version=evaluation.bot_version,
+                        suites=evaluation.suites,
+                        created_at=evaluation.created_at,
+                        summary=evaluation.summary,
+                    )
+                )
+            return rows
 
     def counts(self) -> tuple[int, int]:
         with self._lock:

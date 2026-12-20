@@ -439,6 +439,95 @@
         }
       }
     },
+    "/evaluations": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List and compare all evaluations",
+        "description": "Every evaluation of every bot, oldest first, without the per-case results.\n\nAPI clients get JSON. A browser gets a page that compares the bots: `v=1` ranks the\nevaluations by score, `v=2` shows each bot's best score for each suite.",
+        "operationId": "list_all_evaluations_evaluations_get",
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 1,
+              "description": "Which page a browser gets: 1 is the ranking, 2 is the bot by suite table",
+              "default": 1,
+              "title": "V"
+            },
+            "description": "Which page a browser gets: 1 is the ranking, 2 is the bot by suite table"
+          },
+          {
+            "name": "suites",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep the evaluations that ran exactly these suites, comma-separated: `small` or `small,medium`",
+              "title": "Suites"
+            },
+            "description": "Keep the evaluations that ran exactly these suites, comma-separated: `small` or `small,medium`"
+          },
+          {
+            "name": "bot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep the evaluations of this bot",
+              "title": "Bot Id"
+            },
+            "description": "Keep the evaluations of this bot"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON for API clients. A browser, which asks for `text/html`, gets a page: see `v`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationRow"
+                  },
+                  "title": "Response List All Evaluations Evaluations Get"
+                }
+              },
+              "text/html": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/evaluations/{evaluation_id}": {
       "get": {
         "tags": [
@@ -831,6 +920,58 @@
         "additionalProperties": false,
         "type": "object",
         "title": "EvaluationIn"
+      },
+      "EvaluationRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bot_id": {
+            "type": "integer",
+            "title": "Bot Id"
+          },
+          "bot_name": {
+            "type": "string",
+            "title": "Bot Name"
+          },
+          "bot_version": {
+            "type": "integer",
+            "title": "Bot Version"
+          },
+          "suites": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "type": "array",
+            "title": "Suites"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bot_id",
+          "bot_name",
+          "bot_version",
+          "suites",
+          "created_at",
+          "summary"
+        ],
+        "title": "EvaluationRow",
+        "description": "One evaluation without its per-case results, for lists that compare bots."
       },
       "HTTPValidationError": {
         "properties": {

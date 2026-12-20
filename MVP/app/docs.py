@@ -49,6 +49,13 @@ EVALUATOR_BUSY = {
     **NOT_FOUND,
 }
 
+EVALUATION_PAGES = {
+    200: {
+        "description": "JSON for API clients. A browser, which asks for `text/html`, gets a page: see `v`.",
+        "content": {"text/html": {}},
+    }
+}
+
 # The Scalar script is pinned to one version and checked against this hash by the browser,
 # because the page shares an origin with an API that runs code.
 SCALAR_VERSION = "1.89.0"

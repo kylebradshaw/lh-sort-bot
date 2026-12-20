@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (43 tests, about 6 seconds):
+Run the tests (46 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -174,10 +174,11 @@ The page sends its test requests to the address you opened it on. Section 3 says
 | `DELETE` | `/bots/{id}` | none | yes | `204` |
 | `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201`, with `Location` |
 | `GET` | `/bots/{id}/evaluations` | none | no | `200` |
+| `GET` | `/evaluations` | none; query `v`, `suites`, `bot_id` | no | `200`, JSON or a page |
 | `GET` | `/evaluations/{id}` | none | no | `200` |
 | `GET` | `/health` | none | no | `200` |
 
-Every response carries `X-Request-ID` and four security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Both `201` responses carry a `Location` header with the path of the new resource. The two list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
+Every response carries `X-Request-ID` and four security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Both `201` responses carry a `Location` header with the path of the new resource. The list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
 
 ### OpenAPI document and interactive documentation
 
@@ -208,7 +209,7 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 | Missing bot or evaluation | `404` |
 | `PUT` or `DELETE` with no bearer token | `401` with `WWW-Authenticate: Bearer` |
 | `PUT` or `DELETE` with the wrong token | `403` |
-| Bad body, unknown body field, unknown suite, non-integer id | `422` |
+| Bad body, unknown body field, unknown suite, non-integer id, `v` other than 1 or 2 | `422` |
 | `source` over 100 KB, not valid UTF-8, holding NUL, or not valid Python syntax | `422` with the reason |
 | Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
 | Another evaluation is running | `503` with `Retry-After: 5` |
@@ -343,6 +344,63 @@ retry-after: 5
 
 `GET /bots/{id}/evaluations` lists every evaluation of one bot, oldest first. `GET /evaluations/{id}` returns one. Both use the shape shown above.
 
+### Compare evaluations
+
+`GET /evaluations` lists every evaluation of every bot, oldest first. Each row is an evaluation without its per-case results, plus the bot's name, so the list stays small. Use it to see which source is fastest on the same inputs.
+
+| Query parameter | Meaning |
+| --- | --- |
+| `suites` | Keep the evaluations that ran exactly these suites: `suites=small`, `suites=small,medium` or `suites=small,medium,large`. The order does not matter. A score is only comparable over the same inputs, so an evaluation over all three suites is not in `suites=small`. |
+| `bot_id` | Keep one bot's evaluations, to see its runs side by side. A bot with no evaluations, or an unknown id, gives an empty list. |
+| `v` | Which page a browser gets: `1` (the default) or `2`. It does not change the JSON. |
+
+The same path has two forms. An API client (`curl`, Scalar, your own code) gets JSON. A browser asks for `text/html`, so it gets a page. Open `http://127.0.0.1:8000/evaluations` after `./seed.sh`:
+
+- `v=1`, the ranking: one table for each set of suites, best score first, evaluations without a score last.
+- `v=2`, bot by suite: one row for each bot and one column for each suite. Each cell is the bot's best score on that suite, taken from any evaluation that covered it.
+
+Both pages are plain HTML built on the server, with links for the filters and no script. To add another page, write `evaluations_v3` in `app/pages.py`, pick it in the route, and raise the limit on `v`.
+
+```bash
+curl -s 'localhost:8000/evaluations?suites=small' | jq '.[0]'
+```
+
+```json
+{
+  "id": 1,
+  "bot_id": 1,
+  "bot_name": "builtin",
+  "bot_version": 1,
+  "suites": ["small"],
+  "created_at": "2026-12-20T00:39:48.907628Z",
+  "summary": {
+    "suites": ["small"],
+    "cases": 19,
+    "passed": 19,
+    "by_status": {"ok": 19, "wrong_output": 0, "error": 0, "timeout": 0, "skipped": 0},
+    "total_time_ms": 0.804,
+    "score": 1.362,
+    "by_suite": {"small": {"cases": 19, "passed": 19, "time_ms": 0.804, "score": 1.362}}
+  }
+}
+```
+
+One bot's runs, and a wrong suite name:
+
+```bash
+curl -s 'localhost:8000/evaluations?bot_id=1' | jq -c '.[] | [.id, .suites, .summary.score]'
+```
+
+```text
+[1,["small"],1.362]
+[8,["small","medium","large"],1.117]
+[11,["small"],1.361]
+```
+
+```json
+{"detail":[{"type":"value_error","loc":["query","suites"],"msg":"unknown suite 'huge'; use small, medium or large"}]}
+```
+
 ### Delete a bot
 
 `DELETE /bots/{id}` removes the bot and all of its evaluations.
@@ -458,7 +516,7 @@ In production the API would only store bots and queue jobs. Workers on separate 
 | Errors | FastAPI's default shapes; validation errors do not echo the input | Already in the OpenAPI schema; a 100 KB source is not sent back | A custom error envelope |
 | Unknown body fields | Refused with `422` | A typo such as `suite` would otherwise run all three suites, and a client would come to depend on fields being ignored | Ignore them, the Pydantic default |
 | Lists | Every item, oldest first, as a plain JSON array | The store is in memory, local and cleared on restart, so lists stay small; `limit` and `offset` can be added later as optional parameters without breaking a client | `limit` and `offset` now; a `{data, pagination}` envelope |
-| Path parameters in the docs | Each `bot_id` and `evaluation_id` has the example `1` | Scalar fills it in, so a test request never goes out with an empty path parameter; a test fails if a parameter has no example | Leave the field empty |
+| Path parameters in the docs | Each `bot_id` and `evaluation_id` has the example `1` | Scalar fills it in, so a test request never goes out with an empty path parameter; a test fails if a path parameter has no example; the query filters of `GET /evaluations` have none, so no filter is sent by default | Leave the field empty |
 | Created resources | `201` with a `Location` header | Points to the new resource; the move to `202` with `Location` stays an addition | Body only |
 | Retries | No idempotency key; the README says which routes are safe to send again | A key that the server accepts but does not fully honor is worse than none | An `Idempotency-Key` header stored with the result |
 | Observability | Standard `logging`, request ids, `/health` | A service that runs strangers' code needs a record of who ran what | Metrics and tracing (later) |
@@ -477,6 +535,7 @@ app/
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
   observability.py  logging, request-id middleware, 422 and 500 handlers
+  pages.py          the two pages a browser gets from GET /evaluations
   docs.py           OpenAPI title, description and tags; documented error responses; the Scalar page; the robot favicon
   export_openapi.py writes docs/openapi.json
   seed.py           loads the example bots into a running server
@@ -486,7 +545,7 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com)
-tests/              43 tests through the HTTP API, with real subprocesses and no mocks
+tests/              46 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.

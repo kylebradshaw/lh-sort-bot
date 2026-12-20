@@ -4,20 +4,25 @@ There is no module-level app: uvicorn calls create_app() itself, started with
 `uvicorn app.main:create_app --factory`.
 """
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 
-from . import auth, docs, observability
+from . import auth, docs, observability, pages
 from .config import SUITE_NAMES, Settings
 from .evaluator import Evaluator, EvaluatorBusy
 from .models import (
     Bot,
     BotCreated,
+    BotFilter,
     BotId,
     BotIn,
     Evaluation,
     EvaluationId,
     EvaluationIn,
+    EvaluationRow,
     Health,
+    PageVersion,
+    SuitesFilter,
     check_source,
 )
 from .observability import log_event
@@ -142,6 +147,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if evaluations is None:
             raise HTTPException(404, "Bot not found")
         return evaluations
+
+    @app.get(
+        "/evaluations",
+        response_model=list[EvaluationRow],
+        tags=["evaluations"],
+        summary="List and compare all evaluations",
+        responses=docs.EVALUATION_PAGES,
+    )
+    def list_all_evaluations(request: Request, v: PageVersion = 1, suites: SuitesFilter = None, bot_id: BotFilter = None):
+        """Every evaluation of every bot, oldest first, without the per-case results.
+
+        API clients get JSON. A browser gets a page that compares the bots: `v=1` ranks the
+        evaluations by score, `v=2` shows each bot's best score for each suite.
+        """
+        wanted = None
+        if suites:
+            asked = [name.strip() for name in suites.split(",") if name.strip()]
+            unknown = [name for name in asked if name not in SUITE_NAMES]
+            if unknown:
+                problem = f"unknown suite {unknown[0]!r}; use small, medium or large"
+                raise HTTPException(422, [{"type": "value_error", "loc": ["query", "suites"], "msg": problem}])
+            wanted = [name for name in SUITE_NAMES if name in asked]
+        rows = store.evaluation_rows(wanted, bot_id)
+        if "text/html" in request.headers.get("accept", ""):
+            if v == 2:
+                return HTMLResponse(pages.evaluations_v2(rows, wanted, bot_id))
+            return HTMLResponse(pages.evaluations_v1(rows, wanted, bot_id))
+        return rows
 
     @app.get(
         "/evaluations/{evaluation_id}",

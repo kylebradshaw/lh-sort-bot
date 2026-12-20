@@ -126,6 +126,8 @@ def test_openapi_document_describes_the_api(client):
     for path, operations in document["paths"].items():
         for operation in operations.values():
             for parameter in operation.get("parameters", []):
+                if parameter["in"] != "path":
+                    continue
                 assert parameter["schema"].get("examples"), f"{path} {parameter['name']} needs an example"
 
 

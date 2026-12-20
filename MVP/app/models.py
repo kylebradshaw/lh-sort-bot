@@ -4,7 +4,7 @@ import ast
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import Path
+from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SuiteName = Literal["small", "medium", "large"]
@@ -14,6 +14,16 @@ STATUSES: tuple[str, ...] = ("ok", "wrong_output", "error", "timeout", "skipped"
 # Path parameters. The docs pages fill in the example before a test request.
 BotId = Annotated[int, Path(description="The bot's id", examples=[1])]
 EvaluationId = Annotated[int, Path(description="The evaluation's id", examples=[1])]
+
+# Query parameters of GET /evaluations. They have no example, so the docs pages send no filter by default.
+PageVersion = Annotated[
+    int, Query(ge=1, le=2, description="Which page a browser gets: 1 is the ranking, 2 is the bot by suite table")
+]
+SuitesFilter = Annotated[
+    str | None,
+    Query(description="Keep the evaluations that ran exactly these suites, comma-separated: `small` or `small,medium`"),
+]
+BotFilter = Annotated[int | None, Query(description="Keep the evaluations of this bot")]
 
 
 class Error(BaseModel):
@@ -105,6 +115,18 @@ class Evaluation(BaseModel):
     created_at: datetime
     summary: Summary
     results: list[CaseResult]
+
+
+class EvaluationRow(BaseModel):
+    """One evaluation without its per-case results, for lists that compare bots."""
+
+    id: int
+    bot_id: int
+    bot_name: str
+    bot_version: int
+    suites: list[SuiteName]
+    created_at: datetime
+    summary: Summary
 
 
 class Health(BaseModel):
