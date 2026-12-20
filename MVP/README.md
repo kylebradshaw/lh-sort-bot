@@ -134,6 +134,7 @@ The API describes itself with an OpenAPI 3.1 document. Every route has a tag, a 
 | `/redoc` | ReDoc, read-only |
 | `/openapi.json` | The OpenAPI document, served live |
 | [`docs/openapi.json`](docs/openapi.json) | The same document, committed, so it can be read or imported into a client without a running server |
+| [`docs/api.svg`](docs/api.svg) | The API on one page: routes by tag, status codes, the edit token and the models. It is a snapshot drawn from the committed document; the editable source is [`docs/api.excalidraw`](docs/api.excalidraw) |
 
 ![The Scalar API reference for this service](docs/scalar.png)
 
@@ -428,7 +429,7 @@ app/
 data/               the three input files
 examples/           builtin.py, merge.py, bubble.py, broken.py
 start.sh            starts the development server; x or Ctrl+C stops it
-docs/               openapi.json (exported OpenAPI document), ai-skills.md (the AI skills used), scalar.png
+docs/               openapi.json (exported OpenAPI document), api.excalidraw and api.svg (the API on one page), ai-skills.md (the AI skills used), scalar.png
 runs/               an evaluation saved from a real run
 tests/              42 tests, mostly through the HTTP API with real subprocesses; a few call functions directly, and two use monkeypatch to force a 500
 ```

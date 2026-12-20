@@ -170,7 +170,7 @@ MVP/
     config.py         constants and data directory, overridable by environment variable
   data/               inputs_small.txt, inputs_medium.txt, inputs_large.txt
   examples/           builtin.py, merge.py, bubble.py, broken.py
-  docs/               openapi.json, ai-skills.md, scalar.png
+  docs/               openapi.json, api.excalidraw and api.svg, ai-skills.md, scalar.png
   runs/               an evaluation saved from a real run
   tests/
   start.sh            starts the development server and restarts it when app/ changes
