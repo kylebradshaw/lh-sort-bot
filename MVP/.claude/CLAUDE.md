@@ -19,5 +19,5 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - `app/harness.py` uses the standard library only; it runs with `python -I`.
 - `GET /evaluations` gives JSON to API clients and a page from `app/pages.py` to a browser (`Accept: text/html`); `v` picks the page. Pages are plain server-built HTML with no script, and every bot name goes through `html.escape`.
 - Never log bot source or edit tokens.
-- Tests go through `TestClient` with real subprocesses and no mocks. Use the `make_client` fixture to override settings.
+- Tests go through `TestClient` with real subprocesses and no mocks. Pure functions may be tested directly, and `monkeypatch` is used only to force a `500`. Use the `make_client` fixture to override settings.
 - When behavior changes, update the README tables and examples from a real run.
