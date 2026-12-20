@@ -93,33 +93,43 @@ Four of the example bots on all 57 cases, measured on the development machine (P
 
 ### Seed the example bots
 
-To start with bots already in the store, load every file in `examples/` into the running server:
+To start with bots and evaluations already in the store, run the seed script while the server is up:
 
 ```bash
-.venv/bin/python -m app.seed              # create the eleven bots
-.venv/bin/python -m app.seed --evaluate   # also run each one on the small suite
-.venv/bin/python -m app.seed --url http://127.0.0.1:9000   # a server on another port
+./seed.sh            # the server on http://127.0.0.1:8000
+PORT=9000 ./seed.sh  # another port
 ```
 
-The script uses the public API only (`POST /bots`, and `POST /bots/{id}/evaluations` with `--evaluate`). It prints each bot's id and edit token; the token is shown here only, as with any new bot. On a fresh server `builtin` is bot 1. Bots live in memory, so run the script again after a restart. If you run it twice without a restart, you get each bot twice.
+It loads every file in `examples/` as a bot and runs each one on the small suite. You can run it again at any time. A bot that exists (same name) is not created again, and a seed bot that has an evaluation is not evaluated again, so a second run changes nothing. If only some records are missing, it adds those.
 
-With `--evaluate`, on the development machine:
+The script calls `app/seed.py`, which uses the public API only. To create the bots without the evaluations, run `.venv/bin/python -m app.seed`. A new bot's line shows its edit token; the token is shown at creation only, as with any new bot. On a fresh server `builtin` is bot 1. Bots live in memory, so run the script again after a restart.
+
+The first run on a fresh server, on the development machine:
 
 ```text
-bot   1  builtin    edit_token=<token>  small: 19 ok; score 1.385
-bot   2  merge      edit_token=<token>  small: 19 ok; score 54.53
-bot   3  quick      edit_token=<token>  small: 19 ok; score 32.151
-bot   4  heap       edit_token=<token>  small: 19 ok; score 11.037
-bot   5  counting   edit_token=<token>  small: 19 ok; score 10.782
-bot   6  bubble     edit_token=<token>  small: 19 ok; score 339.228
-bot   7  insertion  edit_token=<token>  small: 19 ok; score 139.121
-bot   8  broken     edit_token=<token>  small: 19 wrong_output; score none
-bot   9  in_place   edit_token=<token>  small: 19 wrong_output; score none
-bot  10  crash      edit_token=<token>  small: 19 error; score none
-bot  11  hang       edit_token=<token>  small: 12 timeout, 7 skipped; score none
+bot   1  builtin    created edit_token=<token>  small: 19 ok; score 1.385
+bot   2  merge      created edit_token=<token>  small: 19 ok; score 54.53
+bot   3  quick      created edit_token=<token>  small: 19 ok; score 32.151
+bot   4  heap       created edit_token=<token>  small: 19 ok; score 11.037
+bot   5  counting   created edit_token=<token>  small: 19 ok; score 10.782
+bot   6  bubble     created edit_token=<token>  small: 19 ok; score 339.228
+bot   7  insertion  created edit_token=<token>  small: 19 ok; score 139.121
+bot   8  broken     created edit_token=<token>  small: 19 wrong_output; score none
+bot   9  in_place   created edit_token=<token>  small: 19 wrong_output; score none
+bot  10  crash      created edit_token=<token>  small: 19 error; score none
+bot  11  hang       created edit_token=<token>  small: 12 timeout, 7 skipped; score none
 ```
 
-`--evaluate` takes about 70 seconds. Almost all of that is `hang`, which uses the full 60-second evaluation budget.
+A second run:
+
+```text
+bot   1  builtin    exists  evaluation exists
+bot   2  merge      exists  evaluation exists
+...
+bot  11  hang       exists  evaluation exists
+```
+
+The first run takes about 70 seconds. Almost all of that is `hang`, which uses the full 60-second evaluation budget.
 
 | Bot | What it shows |
 | --- | --- |
@@ -467,6 +477,7 @@ app/
 data/               the three input files
 examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
+seed.sh             loads the example bots and their evaluations; safe to run again
 docs/               openapi.json (exported OpenAPI document), scalar.png
 tests/              43 tests through the HTTP API, with real subprocesses and no mocks
 ```

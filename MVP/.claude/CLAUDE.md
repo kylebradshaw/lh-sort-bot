@@ -7,7 +7,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - Set up: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - Run: `./start.sh` (sets up `.venv`, reloads on change, `x` or Ctrl+C stops it) or `.venv/bin/uvicorn app.main:create_app --factory` (one worker only; there is no module-level `app`)
 - Test: `.venv/bin/pytest -q` (43 tests, about 6 seconds)
-- Seed: `.venv/bin/python -m app.seed` loads every bot in `examples/` into the running server (`--evaluate` also runs the small suite); a new example file must be added to `SEED_BOTS` or a test fails
+- Seed: `./seed.sh` while the server is up loads every bot in `examples/` and evaluates each on the small suite; it skips bots (by name) and evaluations that exist, so it is safe to run again. A new example file must be added to `SEED_BOTS` in `app/seed.py` or a test fails
 - OpenAPI export: `.venv/bin/python -m app.export_openapi` after any change to a route or model; a test fails when `docs/openapi.json` is out of date
 
 ## Conventions
