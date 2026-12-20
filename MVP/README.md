@@ -485,7 +485,7 @@ data/               the three input files
 examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
-docs/               openapi.json (exported OpenAPI document), scalar.png, bot-and-evaluation-flow.excalidraw (open at excalidraw.com)
+docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com)
 tests/              43 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
