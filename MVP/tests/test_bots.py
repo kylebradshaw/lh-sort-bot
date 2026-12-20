@@ -116,3 +116,12 @@ def test_non_ascii_source_round_trips_and_runs(client):
     stored = client.get(f"/bots/{bot['id']}").json()["source"]
     assert stored.encode("utf-8") == source.encode("utf-8")
     assert evaluate(client, bot["id"])["summary"]["passed"] == 3
+
+
+def test_every_seed_bot_is_an_example_file_the_api_accepts(client):
+    from app.seed import EXAMPLES_DIR, SEED_BOTS
+
+    assert sorted(SEED_BOTS) == sorted(path.stem for path in EXAMPLES_DIR.glob("*.py"))
+    for name in SEED_BOTS:
+        create(client, source=(EXAMPLES_DIR / f"{name}.py").read_text(encoding="utf-8"), name=name)
+    assert [bot["name"] for bot in client.get("/bots").json()] == list(SEED_BOTS)

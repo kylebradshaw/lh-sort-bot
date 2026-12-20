@@ -28,7 +28,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (42 tests, about 6 seconds):
+Run the tests (43 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -82,7 +82,7 @@ curl -s -X POST localhost:8000/bots/1/evaluations \
 }
 ```
 
-The four example bots on all 57 cases, measured on the development machine (Python 3.14, macOS):
+Four of the example bots on all 57 cases, measured on the development machine (Python 3.14, macOS):
 
 | Bot | Result | Score | Sum of `time_ms` | Request time |
 | --- | --- | --- | --- | --- |
@@ -90,6 +90,45 @@ The four example bots on all 57 cases, measured on the development machine (Pyth
 | `examples/merge.py` | 57 `ok` | 57.5 | 2,450 ms | 5.2 s |
 | `examples/bubble.py` | 39 `ok`, 7 `timeout`, 11 `skipped` | `null` | `null` | 61.7 s |
 | `examples/broken.py` | 57 `wrong_output` | `null` | `null` | 2.4 s |
+
+### Seed the example bots
+
+To start with bots already in the store, load every file in `examples/` into the running server:
+
+```bash
+.venv/bin/python -m app.seed              # create the eleven bots
+.venv/bin/python -m app.seed --evaluate   # also run each one on the small suite
+.venv/bin/python -m app.seed --url http://127.0.0.1:9000   # a server on another port
+```
+
+The script uses the public API only (`POST /bots`, and `POST /bots/{id}/evaluations` with `--evaluate`). It prints each bot's id and edit token; the token is shown here only, as with any new bot. On a fresh server `builtin` is bot 1. Bots live in memory, so run the script again after a restart. If you run it twice without a restart, you get each bot twice.
+
+With `--evaluate`, on the development machine:
+
+```text
+bot   1  builtin    edit_token=<token>  small: 19 ok; score 1.385
+bot   2  merge      edit_token=<token>  small: 19 ok; score 54.53
+bot   3  quick      edit_token=<token>  small: 19 ok; score 32.151
+bot   4  heap       edit_token=<token>  small: 19 ok; score 11.037
+bot   5  counting   edit_token=<token>  small: 19 ok; score 10.782
+bot   6  bubble     edit_token=<token>  small: 19 ok; score 339.228
+bot   7  insertion  edit_token=<token>  small: 19 ok; score 139.121
+bot   8  broken     edit_token=<token>  small: 19 wrong_output; score none
+bot   9  in_place   edit_token=<token>  small: 19 wrong_output; score none
+bot  10  crash      edit_token=<token>  small: 19 error; score none
+bot  11  hang       edit_token=<token>  small: 12 timeout, 7 skipped; score none
+```
+
+`--evaluate` takes about 70 seconds. Almost all of that is `hang`, which uses the full 60-second evaluation budget.
+
+| Bot | What it shows |
+| --- | --- |
+| `builtin`, `merge`, `quick`, `heap`, `counting` | Correct sorts with different speeds |
+| `bubble`, `insertion` | Correct but quadratic: `ok` on the small suite, `timeout` on the larger inputs |
+| `broken` | Drops one element: `wrong_output` |
+| `in_place` | Sorts in place and returns `None`: `wrong_output` |
+| `crash` | Raises an exception: `error` |
+| `hang` | Never returns: `timeout`, then `skipped` when the budget runs out |
 
 ### The same steps in the browser with Scalar
 
@@ -423,12 +462,13 @@ app/
   observability.py  logging, request-id middleware, 422 and 500 handlers
   docs.py           OpenAPI title, description and tags; documented error responses; the Scalar page; the robot favicon
   export_openapi.py writes docs/openapi.json
+  seed.py           loads the example bots into a running server
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
-examples/           builtin.py, merge.py, bubble.py, broken.py
+examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 docs/               openapi.json (exported OpenAPI document), scalar.png
-tests/              42 tests through the HTTP API, with real subprocesses and no mocks
+tests/              43 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.
