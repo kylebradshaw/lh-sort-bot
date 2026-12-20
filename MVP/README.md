@@ -222,6 +222,7 @@ The API describes itself with an OpenAPI 3.1 document. Every route has a tag, a 
 | `/openapi.json` | The OpenAPI document, served live |
 | `/evaluations` | Not API documentation, but the other page for a browser: it compares the bots' evaluations. See [Compare evaluations](#compare-evaluations) |
 | [`docs/openapi.json`](docs/openapi.json) | The same document, committed, so it can be read or imported into a client without a running server |
+| [`docs/data-model.md`](docs/data-model.md) | The data model: entities, relations and rules, with diagrams. Not generated from the OpenAPI document |
 | [`docs/api.svg`](docs/api.svg) | The API on one page: routes by tag, status codes, the edit token and the models. It is a snapshot drawn from the committed document; the editable source is [`docs/api.excalidraw`](docs/api.excalidraw) |
 
 ![The Scalar API reference for this service](docs/scalar.png)
@@ -506,6 +507,48 @@ sequenceDiagram
 
 **Known limits of the measurement.** The baseline is the best of 5 `sorted()` runs in the warm server process, and a bot gets one run in a fresh process. On inputs that sort in a few microseconds this shows: `sorted()` itself scores about 1.5 on the small suite and about 1.0 on the large one. One evaluation runs at a time so that two runs do not compete for the CPU.
 
+### Compare versions of one bot
+
+A bot has a `version` that goes up each time a `PUT` changes its source. Each evaluation records the `bot_version` it measured and keeps the source it ran. So the evaluations of one bot are a history of its versions, and `GET /evaluations?bot_id=` puts them side by side. Add `suites=` so that every row covers the same inputs.
+
+This run made a bot from `examples/insertion.py`, evaluated it, replaced the source with `examples/merge.py` and evaluated it again:
+
+```bash
+curl -s 'localhost:8000/evaluations?bot_id=1&suites=small' | jq -c '.[] | [.id, .bot_version, .summary.score, .summary.total_time_ms]'
+```
+
+```text
+[1,1,137.533,275.232]
+[2,2,53.479,15.975]
+```
+
+Version 2 is faster: the score went from 137.5 to 53.5. Each row also has the `source` of its version, so the code that made a number is always next to the number. In a browser, `http://127.0.0.1:8000/evaluations?bot_id=1` shows the same rows as a ranking, with the source in a tooltip.
+
+A bot keeps only its newest source. An old version cannot be listed without an evaluation, and cannot be run again.
+
+### Memory
+
+The service limits the memory of a bot. It does not measure it, and no response has a memory number. Each case runs with an address-space limit of 1,024 MB. Linux enforces it, and a bot that goes over ends the case as `error`. macOS refuses the limit, and the server logs `limit_not_enforced`.
+
+Peak memory is the next metric to add after time. The change is small: the harness reads `ru_maxrss` after the `sort(arr)` call and adds it to its header line, the evaluator passes it on, and `CaseResult` gets a `peak_memory_kb` field. [docs/data-model.md](docs/data-model.md#memory) has the four steps.
+
+### Data sets
+
+A data set is a suite: one file, `data/inputs_<name>.txt`, with one case on each line.
+
+**Compare across data sets.** Each evaluation has a score for each suite in `summary.by_suite`, and the `v=2` page of `GET /evaluations` shows each bot's best score on each suite in one table. The JSON API does not rank across data sets yet. The `suites` filter keeps evaluations that ran exactly those suites, so an evaluation over all three suites is not in `suites=small`, although it holds a small-suite score. The total `score` of two evaluations over different suites cannot be compared. The fix is a filter such as `covers=small` that keeps every evaluation with a score for that suite and sorts by it. The page code already has this logic. Each case result also has `size` and `time_ms`, so a curve of time against input size needs no new data.
+
+**Add a data set.** Add the file, then add the name in three places:
+
+1. `data/inputs_huge.txt`: one case on each line, integers with commas between them.
+2. `SUITE_NAMES` in `app/config.py`.
+3. `SuiteName` in `app/models.py`.
+4. `SUITES` in `app/fillup.py`.
+
+Then run `python -m app.export_openapi` and update the tests that count suites or cases. The loader, the baselines, the evaluator, the scores, the `suites` filter and both pages read the names from `SUITE_NAMES` and need no change. A test fails when the three places do not agree. I checked this with a fourth suite on 2026-12-20. A data set that a user uploads at run time is a larger change: the suite becomes a resource with its own routes.
+
+[docs/data-model.md](docs/data-model.md#data-sets) has the details and a diagram.
+
 ## 5. Security and threat model
 
 Running code that strangers submit is the largest risk in this system. In a real product it would shape the architecture. This MVP limits the damage from accidents and lazy abuse. It is not a sandbox.
@@ -532,6 +575,10 @@ In production the API would only store bots and queue jobs. Workers on separate 
 
 ## 6. Design decisions and trade-offs
 
+[docs/data-model.md](docs/data-model.md) describes the data model: the entities, how they relate, the rules that protect them and why the model has this shape, with two diagrams.
+
+![The data model](docs/data-model.svg)
+
 | Topic | Choice | Why | Alternative considered |
 | --- | --- | --- | --- |
 | What a bot is | Python source with `sort(arr)`, run by the server | Smallest way to meet "users submit their own code" | A `language` field, file upload, a URL the server calls |
@@ -545,7 +592,7 @@ In production the API would only store bots and queue jobs. Workers on separate 
 | Concurrency | Non-blocking evaluation lock; `503` when busy | Accurate timing and a clear answer to the client | A blocking lock that queues requests invisibly |
 | Thread safety | Handlers are plain `def` and run in a threadpool; the store guards its state with one lock and returns copies; the evaluator works on a snapshot | CRUD and `/health` stay responsive during a run; a `PUT` during a run cannot change what is measured | `async def` handlers, which would block the event loop |
 | Ownership | An edit token returned once; `PUT` and `DELETE` need it | Nobody can overwrite another person's bot, with no account system | Accounts (later); a client-set user header, which anyone can fake |
-| Versions | `version` goes up when the source changes; evaluations record `bot_version` | Old results stay tied to the code that produced them | A source snapshot on every evaluation |
+| Versions | `version` goes up when the source changes; an evaluation records `bot_version` and keeps the source it ran | Old results stay tied to the code that produced them, and one bot's versions can be compared | Each version as its own resource, `/bots/{id}/versions` |
 | Encoding | Decode at the edge, `str` inside, UTF-8 bytes on disk and on every pipe | The interpreter parses the same bytes the user sent; no locale surprises | Text-mode files with the default encoding |
 | Storage | In memory, behind a `Store` class | Smallest option; one file to change for SQLite | SQLite, JSON files |
 | Errors | FastAPI's default shapes; validation errors do not echo the input | Already in the OpenAPI schema; a 100 KB source is not sent back | A custom error envelope |
@@ -582,7 +629,7 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
-docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
+docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
 tests/              48 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```
@@ -599,7 +646,9 @@ runs/               an evaluation saved from a real run
 - Timing from outside the bot's process, so a bot cannot forge `time_ms`.
 - Several runs per case and the median, to reduce noise on small inputs.
 - SQLite behind the same `Store` methods, which also lifts the one-worker limit, with `limit` and `offset` on the list routes once stored data outlives a restart.
-- A leaderboard ranked by `score`, filtered by `suites`.
+- A leaderboard ranked by `score`, filtered by `suites`, and a `covers=` filter to rank one suite across every evaluation that ran it.
+- Peak memory for each case, next to `time_ms`.
+- Data sets as a resource, so that a user can upload one.
 - A `language` field with an interpreter map, a client-set timeout with a server cap, and `PATCH` for partial updates.
 
 ## 8. AI tools used

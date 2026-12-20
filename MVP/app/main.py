@@ -166,7 +166,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asked = [name.strip() for name in suites.split(",") if name.strip()]
             unknown = [name for name in asked if name not in SUITE_NAMES]
             if unknown:
-                problem = f"unknown suite {unknown[0]!r}; use small, medium or large"
+                names = ", ".join(SUITE_NAMES[:-1]) + " or " + SUITE_NAMES[-1]
+                problem = f"unknown suite {unknown[0]!r}; use {names}"
                 raise HTTPException(422, [{"type": "value_error", "loc": ["query", "suites"], "msg": problem}])
             wanted = [name for name in SUITE_NAMES if name in asked]
         rows = store.evaluation_rows(wanted, bot_id)

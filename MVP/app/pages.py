@@ -46,7 +46,7 @@ def page(title: str, v: int, suites: list[str] | None, bot_id: int | None, body:
     """The shared frame: title, the links that change the view and the filters, then the body."""
     views = link("Ranking (v=1)", 1, suites, bot_id, v == 1) + link("Bot by suite (v=2)", 2, suites, bot_id, v == 2)
     filters = link("all suites", v, None, bot_id, suites is None)
-    for choice in (["small"], ["medium"], ["large"], ["small", "medium", "large"]):
+    for choice in [[name] for name in SUITE_NAMES] + [list(SUITE_NAMES)]:
         filters += link(",".join(choice), v, choice, bot_id, suites == choice)
     if bot_id is not None:
         filters += link(f"bot {bot_id} only: show every bot", v, suites, None)

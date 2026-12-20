@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1861.2 878" width="1861.2" height="878" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9" fill="none" stroke="#1e1e1e" stroke-width="1.5"/></marker></defs>
+<rect width="1861.2" height="878" fill="#ffffff"/>
+<text x="40" y="60.0" font-size="32" fill="#1e1e1e" text-anchor="start">Sort Bot Evaluation API: data model</text>
+<text x="40" y="92.0" font-size="16" fill="#495057" text-anchor="start">What the server holds while it runs. Everything is in memory; a restart clears the Store and loads the cases again.</text>
+<rect x="40" y="150" width="320" height="200" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="40" y="150" width="320" height="40" rx="8" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="200.0" y="177.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Bot</text>
+<text x="54" y="216.0" font-size="16" fill="#1e1e1e" text-anchor="start">id  PK</text>
+<text x="54" y="240.0" font-size="16" fill="#1e1e1e" text-anchor="start">name</text>
+<text x="54" y="264.0" font-size="16" fill="#1e1e1e" text-anchor="start">source</text>
+<text x="54" y="288.0" font-size="16" fill="#1e1e1e" text-anchor="start">version</text>
+<text x="54" y="312.0" font-size="16" fill="#1e1e1e" text-anchor="start">created_at</text>
+<text x="54" y="336.0" font-size="16" fill="#1e1e1e" text-anchor="start">updated_at</text>
+<text x="40" y="372.0" font-size="14" fill="#495057" text-anchor="start">Store._bots</text>
+<rect x="500" y="150" width="320" height="224" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="500" y="150" width="320" height="40" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="660.0" y="177.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Evaluation</text>
+<text x="514" y="216.0" font-size="16" fill="#1e1e1e" text-anchor="start">id  PK</text>
+<text x="514" y="240.0" font-size="16" fill="#1e1e1e" text-anchor="start">bot_id  FK to Bot.id</text>
+<text x="514" y="264.0" font-size="16" fill="#1e1e1e" text-anchor="start">bot_version</text>
+<text x="514" y="288.0" font-size="16" fill="#1e1e1e" text-anchor="start">suites</text>
+<text x="514" y="312.0" font-size="16" fill="#1e1e1e" text-anchor="start">created_at</text>
+<text x="514" y="336.0" font-size="16" fill="#1e1e1e" text-anchor="start">summary</text>
+<text x="514" y="360.0" font-size="16" fill="#1e1e1e" text-anchor="start">results</text>
+<text x="500" y="396.0" font-size="14" fill="#495057" text-anchor="start">Store._evaluations</text>
+<rect x="980" y="150" width="320" height="248" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="980" y="150" width="320" height="40" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1140.0" y="177.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">CaseResult</text>
+<text x="994" y="216.0" font-size="16" fill="#1e1e1e" text-anchor="start">suite</text>
+<text x="994" y="240.0" font-size="16" fill="#1e1e1e" text-anchor="start">line</text>
+<text x="994" y="264.0" font-size="16" fill="#1e1e1e" text-anchor="start">size</text>
+<text x="994" y="288.0" font-size="16" fill="#1e1e1e" text-anchor="start">status</text>
+<text x="994" y="312.0" font-size="16" fill="#1e1e1e" text-anchor="start">time_ms</text>
+<text x="994" y="336.0" font-size="16" fill="#1e1e1e" text-anchor="start">wall_ms</text>
+<text x="994" y="360.0" font-size="16" fill="#1e1e1e" text-anchor="start">ratio</text>
+<text x="994" y="384.0" font-size="16" fill="#1e1e1e" text-anchor="start">detail</text>
+<text x="980" y="420.0" font-size="14" fill="#495057" text-anchor="start">inside Evaluation.results</text>
+<rect x="1460" y="150" width="320" height="200" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="1460" y="150" width="320" height="40" rx="8" fill="#ffec99" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1620.0" y="177.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Case</text>
+<text x="1474" y="216.0" font-size="16" fill="#1e1e1e" text-anchor="start">suite</text>
+<text x="1474" y="240.0" font-size="16" fill="#1e1e1e" text-anchor="start">line</text>
+<text x="1474" y="264.0" font-size="16" fill="#1e1e1e" text-anchor="start">size</text>
+<text x="1474" y="288.0" font-size="16" fill="#1e1e1e" text-anchor="start">raw</text>
+<text x="1474" y="312.0" font-size="16" fill="#1e1e1e" text-anchor="start">expected</text>
+<text x="1474" y="336.0" font-size="16" fill="#1e1e1e" text-anchor="start">baseline_ns</text>
+<text x="1460" y="372.0" font-size="14" fill="#495057" text-anchor="start">Evaluator.suite, read at startup</text>
+<text x="1460" y="389.5" font-size="14" fill="#495057" text-anchor="start">from data/inputs_&lt;suite&gt;.txt</text>
+<rect x="40" y="520" width="320" height="104" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="40" y="520" width="320" height="40" rx="8" fill="#e9ecef" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="200.0" y="547.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Edit token hash</text>
+<text x="54" y="586.0" font-size="16" fill="#1e1e1e" text-anchor="start">bot_id  FK to Bot.id</text>
+<text x="54" y="610.0" font-size="16" fill="#1e1e1e" text-anchor="start">SHA-256 of the edit token</text>
+<text x="40" y="646.0" font-size="14" fill="#495057" text-anchor="start">Store._token_hashes</text>
+<rect x="500" y="520" width="320" height="104" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="500" y="520" width="320" height="40" rx="8" fill="#e9ecef" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="660.0" y="547.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Source snapshot</text>
+<text x="514" y="586.0" font-size="16" fill="#1e1e1e" text-anchor="start">evaluation_id  FK</text>
+<text x="514" y="610.0" font-size="16" fill="#1e1e1e" text-anchor="start">source that the run used</text>
+<text x="500" y="646.0" font-size="14" fill="#495057" text-anchor="start">Store._evaluation_sources</text>
+<rect x="980" y="520" width="320" height="224" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="980" y="520" width="320" height="40" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1140.0" y="547.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">Summary</text>
+<text x="994" y="586.0" font-size="16" fill="#1e1e1e" text-anchor="start">suites</text>
+<text x="994" y="610.0" font-size="16" fill="#1e1e1e" text-anchor="start">cases</text>
+<text x="994" y="634.0" font-size="16" fill="#1e1e1e" text-anchor="start">passed</text>
+<text x="994" y="658.0" font-size="16" fill="#1e1e1e" text-anchor="start">by_status</text>
+<text x="994" y="682.0" font-size="16" fill="#1e1e1e" text-anchor="start">total_time_ms</text>
+<text x="994" y="706.0" font-size="16" fill="#1e1e1e" text-anchor="start">score</text>
+<text x="994" y="730.0" font-size="16" fill="#1e1e1e" text-anchor="start">by_suite</text>
+<text x="980" y="766.0" font-size="14" fill="#495057" text-anchor="start">inside Evaluation.summary</text>
+<rect x="1460" y="520" width="320" height="152" rx="8" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="1460" y="520" width="320" height="40" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1620.0" y="547.0" font-size="18" fill="#1e1e1e" text-anchor="middle" font-weight="600">SuiteSummary</text>
+<text x="1474" y="586.0" font-size="16" fill="#1e1e1e" text-anchor="start">cases</text>
+<text x="1474" y="610.0" font-size="16" fill="#1e1e1e" text-anchor="start">passed</text>
+<text x="1474" y="634.0" font-size="16" fill="#1e1e1e" text-anchor="start">time_ms</text>
+<text x="1474" y="658.0" font-size="16" fill="#1e1e1e" text-anchor="start">score</text>
+<text x="1460" y="694.0" font-size="14" fill="#495057" text-anchor="start">inside Summary.by_suite, one for each suite</text>
+<polyline points="366,250 494,250" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="430.0" y="214.0" font-size="14" fill="#495057" text-anchor="middle">1 to many</text>
+<text x="430.0" y="231.5" font-size="14" fill="#495057" text-anchor="middle">delete removes them</text>
+<polyline points="826,250 974,250" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="900.0" y="214.0" font-size="14" fill="#495057" text-anchor="middle">1 to many</text>
+<text x="900.0" y="231.5" font-size="14" fill="#495057" text-anchor="middle">one for each case</text>
+<polyline points="1306,250 1454,250" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-dasharray="7 5" marker-end="url(#head)"/>
+<text x="1380.0" y="214.0" font-size="14" fill="#495057" text-anchor="middle">many to 1</text>
+<text x="1380.0" y="231.5" font-size="14" fill="#495057" text-anchor="middle">by (suite, line)</text>
+<polyline points="200,384 200,514" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="212" y="474.0" font-size="14" fill="#495057" text-anchor="start">1 to 1</text>
+<polyline points="600,408 600,514" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="520" y="474.0" font-size="14" fill="#495057" text-anchor="start">1 to 1</text>
+<polyline points="750,408 750,480 890,480 890,620 974,620" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="900" y="608.0" font-size="14" fill="#495057" text-anchor="start">1 to 1</text>
+<polyline points="1306,620 1454,620" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<text x="1380.0" y="584.0" font-size="14" fill="#495057" text-anchor="middle">1 to many</text>
+<text x="1380.0" y="601.5" font-size="14" fill="#495057" text-anchor="middle">one for each suite</text>
+<rect x="40" y="814" width="24" height="24" rx="8" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="74" y="832.0" font-size="15" fill="#495057" text-anchor="start">a resource with its own routes</text>
+<rect x="480" y="814" width="24" height="24" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="514" y="832.0" font-size="15" fill="#495057" text-anchor="start">returned inside an evaluation</text>
+<rect x="920" y="814" width="24" height="24" rx="8" fill="#e9ecef" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="954" y="832.0" font-size="15" fill="#495057" text-anchor="start">server only; the token hash never leaves</text>
+<rect x="1360" y="814" width="24" height="24" rx="8" fill="#ffec99" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1394" y="832.0" font-size="15" fill="#495057" text-anchor="start">read from the input files, not stored</text>
+</svg>
