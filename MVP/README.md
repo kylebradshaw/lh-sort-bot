@@ -31,11 +31,11 @@ pip install -r requirements.txt
 uvicorn app.main:create_app --factory
 ```
 
-`--factory` tells uvicorn to call `create_app()` to build the app. `app.main` has no module-level `app`, so importing it (as the tests and the OpenAPI export do) does not load the input files. The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API documentation is at `http://127.0.0.1:8000/scalar` (Scalar) and `http://127.0.0.1:8000/docs` (Swagger UI).
+`--factory` tells uvicorn to call `create_app()` to build the app. `app.main` has no module-level `app`, so importing it (as the tests and the OpenAPI export do) does not load the input files. The server listens on `http://127.0.0.1:8000`. Startup takes about 2 seconds, because the server loads the 57 input cases and times `sorted()` on each one. Interactive API documentation is at `http://127.0.0.1:8000/scalar` (Scalar) and `http://127.0.0.1:8000/docs` (Swagger UI). The page that compares bots is at `http://127.0.0.1:8000/evaluations`; open it in a browser after you seed the data.
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (47 tests, about 6 seconds):
+Run the tests (48 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -116,7 +116,7 @@ The first run on a fresh server, on the development machine:
 ```text
 bot   1  builtin    created edit_token=<token>  small: 19 ok; score 1.385
 bot   2  merge      created edit_token=<token>  small: 19 ok; score 54.53
-bot   3  quick      created edit_token=<token>  small: 19 ok; score 32.151
+bot   3  quick      created edit_token=<token>  small: 19 ok; score 29.012
 bot   4  heap       created edit_token=<token>  small: 19 ok; score 11.037
 bot   5  counting   created edit_token=<token>  small: 19 ok; score 10.782
 bot   6  bubble     created edit_token=<token>  small: 19 ok; score 339.228
@@ -146,6 +146,36 @@ The first run takes about 70 seconds. Almost all of that is `hang`, which uses t
 | `in_place` | Sorts in place and returns `None`: `wrong_output` |
 | `crash` | Raises an exception: `error` |
 | `hang` | Never returns: `timeout`, then `skipped` when the budget runs out |
+
+### Fill up with more evaluations
+
+The seed runs the small suite only. For more data to compare, run the fill-up script after the seed. It goes through every seeded bot and runs one evaluation over the small, medium and large suites, the same as `POST /bots/{id}/evaluations` with `{"suites": ["small", "medium", "large"]}`.
+
+```bash
+./fillup.sh            # one evaluation for each seeded bot
+./fillup.sh 3          # three rounds
+PORT=9000 ./fillup.sh  # another port
+```
+
+Unlike the seed, every run adds new evaluations. One round takes about 3.5 minutes, because `bubble`, `insertion` and `hang` each use the full 60-second budget. If another evaluation is running, the script waits and tries again. It stops with a message when no seeded bot exists.
+
+One round on the development machine:
+
+```text
+round 1  bot   1  builtin    evaluation  12  57 ok; score 1.223
+round 1  bot   2  merge      evaluation  13  57 ok; score 59.561
+round 1  bot   3  quick      evaluation  14  57 ok; score 27.834
+round 1  bot   4  heap       evaluation  15  57 ok; score 12.496
+round 1  bot   5  counting   evaluation  16  57 ok; score 9.577
+round 1  bot   6  bubble     evaluation  17  39 ok, 7 timeout, 11 skipped; score none
+round 1  bot   7  insertion  evaluation  18  41 ok, 10 timeout, 6 skipped; score none
+round 1  bot   8  broken     evaluation  19  57 wrong_output; score none
+round 1  bot   9  in_place   evaluation  20  57 wrong_output; score none
+round 1  bot  10  crash      evaluation  21  57 error; score none
+round 1  bot  11  hang       evaluation  22  12 timeout, 45 skipped; score none
+```
+
+Then open `http://127.0.0.1:8000/evaluations?v=2` in a browser to see each bot's score for each suite.
 
 ### The same steps in the browser with Scalar
 
@@ -190,6 +220,7 @@ The API describes itself with an OpenAPI 3.1 document. Every route has a tag, a 
 | `/docs` | Swagger UI, the FastAPI default |
 | `/redoc` | ReDoc, read-only |
 | `/openapi.json` | The OpenAPI document, served live |
+| `/evaluations` | Not API documentation, but the other page for a browser: it compares the bots' evaluations. See [Compare evaluations](#compare-evaluations) |
 | [`docs/openapi.json`](docs/openapi.json) | The same document, committed, so it can be read or imported into a client without a running server |
 
 ![The Scalar API reference for this service](docs/scalar.png)
@@ -542,13 +573,15 @@ app/
   docs.py           OpenAPI title, description and tags; documented error responses; the Scalar page; the robot favicon
   export_openapi.py writes docs/openapi.json
   seed.py           loads the example bots into a running server
+  fillup.py         runs every seeded bot on all three suites, for more test data
   config.py         Settings dataclass; the environment sets the defaults
 data/               the three input files
 examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
+fillup.sh           adds an evaluation over all three suites for each seeded bot
 docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com)
-tests/              47 tests through the HTTP API, with real subprocesses and no mocks
+tests/              48 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.

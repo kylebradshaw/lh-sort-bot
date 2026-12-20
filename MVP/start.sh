@@ -28,6 +28,7 @@ fi
 echo "API:        http://127.0.0.1:${PORT}"
 echo "Scalar:     http://127.0.0.1:${PORT}/scalar"
 echo "Swagger UI: http://127.0.0.1:${PORT}/docs"
+echo "Compare:    http://127.0.0.1:${PORT}/evaluations (open in a browser, after ./seed.sh)"
 echo "Press x (or Ctrl+C) to stop"
 
 .venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port "$PORT" --reload --reload-dir app &

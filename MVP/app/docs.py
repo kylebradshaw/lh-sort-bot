@@ -28,6 +28,9 @@ Each input case ends as `ok`, `wrong_output`, `error`, `timeout` or `skipped`. T
 geometric mean of the bot's time divided by the time of Python's built-in `sorted()`: 1.0 matches
 `sorted()`, and lower is better. It is `null` unless every case passed.
 
+To compare bots, open `/evaluations` in a browser: it ranks every evaluation by score, and
+`/evaluations?v=2` shows each bot's best score for each suite. API clients get the same list as JSON.
+
 Every response carries an `X-Request-ID` header that matches a line in the server log.
 """
 

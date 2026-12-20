@@ -125,3 +125,10 @@ def test_every_seed_bot_is_an_example_file_the_api_accepts(client):
     for name in SEED_BOTS:
         create(client, source=(EXAMPLES_DIR / f"{name}.py").read_text(encoding="utf-8"), name=name)
     assert [bot["name"] for bot in client.get("/bots").json()] == list(SEED_BOTS)
+
+
+def test_fillup_runs_every_suite():
+    from app.config import SUITE_NAMES
+    from app.fillup import SUITES
+
+    assert SUITES == list(SUITE_NAMES)
