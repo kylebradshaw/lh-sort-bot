@@ -565,6 +565,7 @@ Running code that strangers submit is the largest risk in this system. In a real
 | Another site frames `/scalar`, which shares the API's origin, and tricks a click on **Send** | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every response; `Cache-Control: no-store` keeps the edit token out of caches | Same, plus a full Content Security Policy |
 | Bot reads server secrets from the environment | The subprocess gets an empty environment apart from `PATH` | Worker hosts that hold no secrets |
 | Bot reads or writes files the server user can reach | Not defended | Read-only root file system, unprivileged user |
+| Bot keeps a file from one case to the next, so its cases are not independent | Not defended: the cases of one evaluation share a working directory, and a file that the bot writes there (16 MB at most) stays for its later cases. The server deletes the directory after the evaluation, so nothing reaches another bot or another evaluation | A new directory, or a new sandbox, for each case |
 | Bot uses the network | Not defended | No network interface in the sandbox |
 | Bot forges its own time (it shares a process with the harness) | Not defended; `wall_ms` is the cross-check | Time the bot from outside its process |
 | Bot forges the rest of the harness header to flood the log or the stored result | Only the four limit names the harness sets reach the log; a type name is cut to 40 characters | Read results from outside the bot's process |
