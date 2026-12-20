@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1610 810" width="1610" height="810" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9" fill="none" stroke="#1e1e1e" stroke-width="1.5"/></marker></defs>
+<rect width="1610" height="810" fill="#ffffff"/>
+<text x="40" y="58.0" font-size="30" fill="#1e1e1e" text-anchor="start">Sort Bot Evaluation API: how a data set moves through the service</text>
+<text x="40" y="90.0" font-size="16" fill="#495057" text-anchor="start">A data set (a suite) is one text file. Each line is one case: integers with commas between them.</text>
+<rect x="40" y="140" width="330" height="96" rx="8" fill="#ffec99" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="205.0" y="169.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">data/inputs_&lt;name&gt;.txt</text>
+<text x="205.0" y="196.0" font-size="14" fill="#495057" text-anchor="middle">one case on each line</text>
+<rect x="440" y="140" width="330" height="96" rx="8" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="605.0" y="169.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">load_suite() in suite.py</text>
+<text x="605.0" y="196.0" font-size="14" fill="#495057" text-anchor="middle">at startup: expected output</text>
+<text x="605.0" y="213.5" font-size="14" fill="#495057" text-anchor="middle">and a sorted() baseline for each case</text>
+<polyline points="376,188.0 434,188.0" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="840" y="140" width="330" height="96" rx="8" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1005.0" y="169.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">Evaluator.suite[name]</text>
+<text x="1005.0" y="196.0" font-size="14" fill="#495057" text-anchor="middle">the list of Case objects</text>
+<text x="1005.0" y="213.5" font-size="14" fill="#495057" text-anchor="middle">for that suite</text>
+<polyline points="776,188.0 834,188.0" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1240" y="140" width="330" height="96" rx="8" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1405.0" y="169.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">Evaluator.run(bot, suites)</text>
+<text x="1405.0" y="196.0" font-size="14" fill="#495057" text-anchor="middle">one subprocess for each case</text>
+<polyline points="1176,188.0 1234,188.0" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="1240" y="330" width="330" height="96" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1405.0" y="359.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">CaseResult</text>
+<text x="1405.0" y="386.0" font-size="14" fill="#495057" text-anchor="middle">status, time_ms,</text>
+<text x="1405.0" y="403.5" font-size="14" fill="#495057" text-anchor="middle">ratio = time / baseline</text>
+<rect x="840" y="330" width="330" height="96" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="1005.0" y="359.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">Summary.by_suite[name]</text>
+<text x="1005.0" y="386.0" font-size="14" fill="#495057" text-anchor="middle">score = geometric mean</text>
+<text x="1005.0" y="403.5" font-size="14" fill="#495057" text-anchor="middle">of the ratios in that suite</text>
+<polyline points="1234,378.0 1176,378.0" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="440" y="330" width="330" height="96" rx="8" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="1.2"/>
+<text x="605.0" y="359.0" font-size="17" fill="#1e1e1e" text-anchor="middle" font-weight="600">GET /evaluations</text>
+<text x="605.0" y="386.0" font-size="14" fill="#495057" text-anchor="middle">JSON rows; the v=2 page has</text>
+<text x="605.0" y="403.5" font-size="14" fill="#495057" text-anchor="middle">one column for each suite</text>
+<polyline points="834,378.0 776,378.0" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<polyline points="1405.0,242 1405.0,324" fill="none" stroke="#1e1e1e" stroke-width="1.8" marker-end="url(#head)"/>
+<rect x="40" y="520" width="1530" height="250" rx="8" fill="#f8f9fa" stroke="#1e1e1e" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="60" y="556.0" font-size="20" fill="#1e1e1e" text-anchor="start" font-weight="600">To add a data set named huge</text>
+<text x="60" y="593.0" font-size="15" fill="#1e1e1e" text-anchor="start">1. Add the file data/inputs_huge.txt. The loader, the baselines, the evaluator, the scores and both pages need no change.</text>
+<text x="60" y="623.0" font-size="15" fill="#1e1e1e" text-anchor="start">2. Add &quot;huge&quot; to SUITE_NAMES in app/config.py. This sets the load order, the order in every response and the page columns.</text>
+<text x="60" y="653.0" font-size="15" fill="#1e1e1e" text-anchor="start">3. Add &quot;huge&quot; to the SuiteName type in app/models.py. This is what the request check and the OpenAPI document use.</text>
+<text x="60" y="683.0" font-size="15" fill="#1e1e1e" text-anchor="start">4. Add &quot;huge&quot; to SUITES in app/fillup.py, so the fill-up script runs it.</text>
+<text x="60" y="713.0" font-size="15" fill="#1e1e1e" text-anchor="start">5. Run python -m app.export_openapi, then update the tests and the README numbers that name three suites or 57 cases.</text>
+<text x="60" y="743.0" font-size="15" fill="#495057" text-anchor="start">A test fails when steps 2 and 3, or steps 2 and 4, do not agree.</text>
+</svg>
