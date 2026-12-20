@@ -499,9 +499,11 @@ sequenceDiagram
 | --- | --- |
 | `ok` | Correct output |
 | `wrong_output` | `sort` returned something other than the sorted list; `detail` says what differs |
-| `error` | The bot raised, exited, hit a resource limit or defines no `sort`; `detail` holds the last 500 characters of stderr |
+| `error` | The bot raised (this includes `RecursionError`), exited, hit a resource limit or defines no `sort`; `detail` holds the last 500 characters of stderr |
 | `timeout` | No result within the case time limit; the process group was killed |
 | `skipped` | The evaluation time budget was spent before this case started |
+
+**Recursion.** The harness does not change Python's recursion limit, so a bot runs with the default of 1,000 frames. A recursive bot that goes deeper raises `RecursionError`. That case ends as `error`, `detail` holds the end of the traceback, the other cases still run and the evaluation still returns `201`. The server is not affected, because the bot runs in its own process. The inputs make this easy to hit: a quicksort that takes the first element as its pivot goes one frame deeper for each element on sorted input. In a run on 2026-12-20 (Python 3.14) such a bot failed 4 of the 19 small cases and 12 of the 19 medium cases, so it got no score. A merge sort is safe, because its depth is about log2 of the size: 19 frames for 500,000 elements. `examples/quick.py` uses a random pivot for this reason. A bot may call `sys.setrecursionlimit` itself. The same quicksort with a raised limit passed all 19 small cases. The service does not stop that call, and the case timeout and the memory limit still apply.
 
 **Score.** For each case, `ratio` is the bot's time divided by the time of Python's built-in `sorted()` on the same input. The `score` is the geometric mean of the ratios, so 1.0 matches `sorted()` and lower is better. A ratio depends on the machine less than raw time does, and one slow case cannot dominate a geometric mean. `score` and `total_time_ms` are `null` unless every case they cover passed; the same rule applies to each suite in `by_suite`. Compare scores only between evaluations over the same `suites`.
 
