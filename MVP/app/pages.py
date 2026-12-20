@@ -23,6 +23,11 @@ th { background: #f1f5f9; }
 td.number { text-align: right; font-variant-numeric: tabular-nums; }
 tr.best td, td.best { background: #dcfce7; }
 td.failed { background: #fee2e2; }
+.with-source { position: relative; }
+.with-source .source { display: none; position: absolute; left: 0; top: 100%; z-index: 1; margin: 0;
+  padding: 0.6rem 0.8rem; background: #0f172a; color: #e2e8f0; border-radius: 6px; font-size: 0.8rem;
+  text-align: left; white-space: pre; max-width: 48rem; max-height: 24rem; overflow: auto; }
+.with-source:hover .source { display: block; }
 """
 
 
@@ -57,13 +62,19 @@ def page(title: str, v: int, suites: list[str] | None, bot_id: int | None, body:
   <body>
     <h1>{html.escape(title)}</h1>
     <p>Score is the bot's time divided by the time of Python's sorted(): 1.0 matches sorted(), lower is better.
-    An evaluation has a score only when every case passed.</p>
+    An evaluation has a score only when every case passed. Hover over a bot to see the source that ran.</p>
     <nav>View: {views}</nav>
     <nav>Suites: {filters}</nav>
     {body}
   </body>
 </html>
 """
+
+
+def with_source(anchor: str, row: EvaluationRow) -> str:
+    """Wrap a link so that hovering over it shows the source this evaluation ran. CSS only, no script."""
+    label = f"# {row.bot_name}, version {row.bot_version}, as run in evaluation {row.id}\n"
+    return f'<span class="with-source">{anchor}<pre class="source">{html.escape(label + row.source)}</pre></span>'
 
 
 def by_score(row: EvaluationRow) -> tuple:
@@ -104,7 +115,7 @@ def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
                 rank += 1
                 rank_text, score_text, time_text = str(rank), f"{summary.score:.3f}", f"{summary.total_time_ms:.3f}"
                 css = ' class="best"' if rank == 1 else ""
-            bot = link(f"{row.bot_name} (bot {row.bot_id})", 1, suites, row.bot_id)
+            bot = with_source(link(f"{row.bot_name} (bot {row.bot_id})", 1, suites, row.bot_id), row)
             body += (
                 f"<tr{css}><td class='number'>{rank_text}</td><td>{bot}</td><td class='number'>{row.bot_version}</td>"
                 f"<td class='number'><a href='/evaluations/{row.id}'>{row.id}</a></td>"
@@ -120,11 +131,11 @@ def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
 
 def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: int | None) -> str:
     """Bot by suite: one row for each bot, one column for each suite, the bot's best score in each cell."""
-    names: dict[int, str] = {}
+    latest: dict[int, EvaluationRow] = {}  # bot id -> its newest evaluation in the list
     best: dict[tuple[int, str], EvaluationRow] = {}  # (bot id, suite) -> the evaluation with the best suite score
     failed: set[tuple[int, str]] = set()  # (bot id, suite) that was run but never passed every case
     for row in rows:
-        names[row.bot_id] = row.bot_name
+        latest[row.bot_id] = row
         for suite, suite_summary in row.summary.by_suite.items():
             key = (row.bot_id, suite)
             if suite_summary.score is None:
@@ -139,21 +150,26 @@ def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
             lowest[suite] = score
 
     body = "<table><tr><th>Bot</th>" + "".join(f"<th>{suite}</th>" for suite in SUITE_NAMES) + "</tr>"
-    for one_bot_id, name in names.items():
-        body += f"<tr><td>{link(f'{name} (bot {one_bot_id})', 1, suites, one_bot_id)}</td>"
+    for one_bot_id, newest in latest.items():
+        bot = link(f"{newest.bot_name} (bot {one_bot_id})", 1, suites, one_bot_id)
+        body += f"<tr><td>{with_source(bot, newest)}</td>"
         for suite in SUITE_NAMES:
             key = (one_bot_id, suite)
             if key in best:
                 row = best[key]
                 score = row.summary.by_suite[suite].score
                 css = "number best" if score == lowest[suite] else "number"
-                body += f"<td class='{css}'>{score:.3f} <a href='/evaluations/{row.id}'>(evaluation {row.id})</a></td>"
+                evaluation = with_source(f"<a href='/evaluations/{row.id}'>(evaluation {row.id})</a>", row)
+                body += f"<td class='{css}'>{score:.3f} {evaluation}</td>"
             elif key in failed:
                 body += "<td class='failed'>not all cases passed</td>"
             else:
                 body += "<td>not run</td>"
         body += "</tr>"
-    body += "</table><p>Each cell is the bot's best score on that suite. Green is the best bot in the column.</p>"
+    body += (
+        "</table><p>Each cell is the bot's best score on that suite. Green is the best bot in the column. "
+        "Hover over an evaluation to see the source it ran.</p>"
+    )
     if not rows:
         body = "<p>No evaluations match. Run ./seed.sh, or POST /bots/{id}/evaluations.</p>"
     return page("Evaluations: bot by suite", 2, suites, bot_id, body)

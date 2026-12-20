@@ -177,6 +177,21 @@ def test_all_evaluations_are_listed_without_case_results(client):
     rows = client.get("/evaluations").json()
     assert [(row["id"], row["bot_id"], row["bot_name"]) for row in rows] == [(1, 1, "first"), (2, 2, "second"), (3, 1, "first")]
     assert "results" not in rows[0] and rows[0]["summary"]["score"] > 0 and rows[1]["summary"]["score"] is None
+    assert [row["source"] for row in rows] == [BUILTIN, BROKEN, BUILTIN]
+
+
+def test_a_row_keeps_the_source_its_evaluation_ran(client):
+    _, headers = create(client)
+    evaluate(client, 1)
+    changed = BUILTIN + "\n# <second> version\n"
+    client.put("/bots/1", json={"source": changed}, headers=headers)
+    evaluate(client, 1)
+    rows = client.get("/evaluations").json()
+    assert [(row["bot_version"], row["source"]) for row in rows] == [(1, BUILTIN), (2, changed)]
+    page = client.get("/evaluations", headers={"Accept": "text/html"}).text
+    assert page.count('<pre class="source">') == 2 and "# &lt;second&gt; version" in page and "<second>" not in page
+    client.delete("/bots/1", headers=headers)
+    assert client.app.state.store._evaluation_sources == {}
 
 
 def test_all_evaluations_can_be_filtered_by_suites_and_bot(client):

@@ -939,6 +939,11 @@
             "type": "integer",
             "title": "Bot Version"
           },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "The source this evaluation ran; a later PUT does not change it"
+          },
           "suites": {
             "items": {
               "type": "string",
@@ -966,6 +971,7 @@
           "bot_id",
           "bot_name",
           "bot_version",
+          "source",
           "suites",
           "created_at",
           "summary"

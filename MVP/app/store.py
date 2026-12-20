@@ -25,6 +25,7 @@ class Store:
         self._bots: dict[int, Bot] = {}
         self._token_hashes: dict[int, str] = {}
         self._evaluations: dict[int, Evaluation] = {}
+        self._evaluation_sources: dict[int, str] = {}  # evaluation id -> the source it ran
         self._next_bot_id = 1
         self._next_evaluation_id = 1
 
@@ -78,12 +79,13 @@ class Store:
                 return False
             self._token_hashes.pop(bot_id, None)
             self._evaluations = {k: v for k, v in self._evaluations.items() if v.bot_id != bot_id}
+            self._evaluation_sources = {k: v for k, v in self._evaluation_sources.items() if k in self._evaluations}
             return True
 
     def add_evaluation(
-        self, bot_id: int, bot_version: int, suites: list[str], summary: Summary, results: list[CaseResult]
+        self, bot_id: int, bot_version: int, source: str, suites: list[str], summary: Summary, results: list[CaseResult]
     ) -> Evaluation | None:
-        """Store a finished evaluation. Returns None if the bot was deleted during the run."""
+        """Store a finished evaluation and the source it ran. Returns None if the bot was deleted during the run."""
         with self._lock:
             if bot_id not in self._bots:
                 return None
@@ -98,6 +100,7 @@ class Store:
             )
             self._next_evaluation_id += 1
             self._evaluations[evaluation.id] = evaluation
+            self._evaluation_sources[evaluation.id] = source
             return evaluation.model_copy()
 
     def get_evaluation(self, evaluation_id: int) -> Evaluation | None:
@@ -131,6 +134,7 @@ class Store:
                         bot_id=evaluation.bot_id,
                         bot_name=self._bots[evaluation.bot_id].name,
                         bot_version=evaluation.bot_version,
+                        source=self._evaluation_sources[evaluation.id],
                         suites=evaluation.suites,
                         created_at=evaluation.created_at,
                         summary=evaluation.summary,

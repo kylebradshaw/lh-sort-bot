@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (46 tests, about 6 seconds):
+Run the tests (47 tests, about 6 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -346,7 +346,7 @@ retry-after: 5
 
 ### Compare evaluations
 
-`GET /evaluations` lists every evaluation of every bot, oldest first. Each row is an evaluation without its per-case results, plus the bot's name, so the list stays small. Use it to see which source is fastest on the same inputs.
+`GET /evaluations` lists every evaluation of every bot, oldest first. Each row is an evaluation without its per-case results, plus the bot's name and the `source` that the evaluation ran. The server keeps that source with the evaluation, so a later `PUT` does not change what an old row shows. Use it to see which source is fastest on the same inputs.
 
 | Query parameter | Meaning |
 | --- | --- |
@@ -358,6 +358,8 @@ The same path has two forms. An API client (`curl`, Scalar, your own code) gets 
 
 - `v=1`, the ranking: one table for each set of suites, best score first, evaluations without a score last.
 - `v=2`, bot by suite: one row for each bot and one column for each suite. Each cell is the bot's best score on that suite, taken from any evaluation that covered it.
+
+On both pages, hover over a bot link to see the source that the evaluation ran; on the `v=2` page each evaluation link has the same tooltip, and the bot link shows the bot's newest evaluation. The tooltip is an element in the page shown by a CSS `:hover` rule.
 
 Both pages are plain HTML built on the server, with links for the filters and no script. To add another page, write `evaluations_v3` in `app/pages.py`, pick it in the route, and raise the limit on `v`.
 
@@ -371,6 +373,7 @@ curl -s 'localhost:8000/evaluations?suites=small' | jq '.[0]'
   "bot_id": 1,
   "bot_name": "builtin",
   "bot_version": 1,
+  "source": "def sort(arr):\n    return sorted(arr)\n",
   "suites": ["small"],
   "created_at": "2026-12-20T00:39:48.907628Z",
   "summary": {
@@ -545,7 +548,7 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 docs/               openapi.json (exported OpenAPI document), scalar.png, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com)
-tests/              46 tests through the HTTP API, with real subprocesses and no mocks
+tests/              47 tests through the HTTP API, with real subprocesses and no mocks
 ```
 
 `create_app(settings)` builds an app from a `Settings` object. uvicorn calls it with no argument (`--factory`), so the settings come from the environment. The tests call it with tiny inputs and short limits.

@@ -124,6 +124,7 @@ class EvaluationRow(BaseModel):
     bot_id: int
     bot_name: str
     bot_version: int
+    source: str = Field(description="The source this evaluation ran; a later PUT does not change it")
     suites: list[SuiteName]
     created_at: datetime
     summary: Summary
