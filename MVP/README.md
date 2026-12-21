@@ -226,6 +226,7 @@ The API describes itself with an OpenAPI 3.1 document. Every route has a tag, a 
 | `/openapi.json` | The OpenAPI document, served live |
 | `/evaluations` | Not API documentation, but the other page for a browser: it compares the bots' evaluations. See [Compare evaluations](#compare-evaluations) |
 | [`docs/openapi.json`](docs/openapi.json) | The same document, committed, so it can be read or imported into a client without a running server |
+| [`docs/client-data.md`](docs/client-data.md) | How a client loads a data file as a suite with `add_suite.sh`, and what to do when it does not work |
 | [`docs/data-model.md`](docs/data-model.md) | The data model: entities, relations and rules, with diagrams. Not generated from the OpenAPI document |
 | [`docs/api.svg`](docs/api.svg) | The API on one page: routes by tag, status codes, the edit token and the models. It is a snapshot drawn from the committed document; the editable source is [`docs/api.excalidraw`](docs/api.excalidraw) |
 
@@ -369,15 +370,15 @@ curl -s -X POST localhost:8000/suites \
 {"name":"small-again","filename":"inputs_small.txt","builtin":false,"cases":19,"created_at":"2026-12-21T18:45:50.736278Z","edit_token":"<shown once>"}
 ```
 
-`./add_suite.sh` sends a file of your own data as `lines`, so the file can be anywhere on your machine. With no arguments it makes the suite `uniq` from `~/Desktop/inputs_uniq.txt`; give a name and a file to make another one. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart.
+`./add_suite.sh` loads a client's data file as a suite. The file goes in `client_data/`, with one case on each line, and the script sends its lines as `lines`. With no arguments it loads the suite `uniq` from `client_data/inputs_uniq.txt`; give a name and a file to load another one. Run it in the `MVP` folder. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart. [docs/client-data.md](docs/client-data.md) has the steps, the rules for the file and what to do when it does not work.
 
 ```bash
-./add_suite.sh                        # the suite "uniq" from ~/Desktop/inputs_uniq.txt
-./add_suite.sh mine ~/my_inputs.txt   # another name and file
+./add_suite.sh                                               # the suite "uniq" from client_data/inputs_uniq.txt
+./add_suite.sh client_a client_data/inputs_client_a.txt      # another name and file
 ```
 
 ```text
-Created the suite "uniq" with 19 cases from /Users/kb/Desktop/inputs_uniq.txt
+Created the suite "uniq" with 11 cases from ./client_data/inputs_uniq.txt
 Edit token, shown once and needed to delete the suite:
   <the token>
 Use it: POST /bots/{id}/evaluations with {"suites": ["uniq"]}, then open http://127.0.0.1:8000/evaluations?suites=uniq
@@ -742,8 +743,9 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
-add_suite.sh        adds your own data file as a suite; "uniq" from ~/Desktop/inputs_uniq.txt by default
-docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
+add_suite.sh        loads a client's data file as a suite; "uniq" from client_data/inputs_uniq.txt by default
+client_data/        the clients' data files for add_suite.sh, one case on each line
+docs/               openapi.json (exported OpenAPI document), scalar.png, client-data.md (load a client's data file as a suite), data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
 tests/              64 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```

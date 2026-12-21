@@ -160,7 +160,7 @@ Two limits to know before the file is large. The evaluation budget is 60 s for a
 
 ### A data set from a user
 
-A user adds a data set at run time with `POST /suites` and removes it with `DELETE /suites/{name}`. The README has the requests. These are the rules and the reasons:
+A user adds a data set at run time with `POST /suites` and removes it with `DELETE /suites/{name}`. The README has the requests, and [client-data.md](client-data.md) has the steps for a client's data file. These are the rules and the reasons:
 
 | Rule | Reason |
 | --- | --- |
