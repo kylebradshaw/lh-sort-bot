@@ -1,6 +1,6 @@
 """Build the cases of a suite: raw bytes, expected output and a sorted() baseline per case.
 
-The built-in suites come from the input files, once, at startup. A user's suite comes from POST /suites.
+The built-in suites come from the input files, once, at startup. A user's suite comes from POST /suites: from lines in the request, or from a file in the data folder.
 """
 
 import time
@@ -29,6 +29,21 @@ def _baseline_ns(values: list[int], repeats: int) -> int:
         elapsed = time.perf_counter_ns() - start
         best = elapsed if best is None else min(best, elapsed)
     return max(best or 1, 1)
+
+
+def read_lines(data_dir: Path, filename: str) -> list[str] | None:
+    """The lines of a text file in the data folder that are not blank, or None if there is no such file.
+
+    Only a file directly in the data folder is read. The route checks that filename is a plain
+    name; the folder check here also refuses a link that points out of the data folder.
+    """
+    folder = Path(data_dir).resolve()
+    path = (folder / filename).resolve()
+    if path.parent != folder or not path.is_file():
+        return None
+    # A byte that is not ASCII becomes a replacement character, which the check on the lines refuses.
+    text = path.read_text(encoding="ascii", errors="replace")
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def build_cases(name: str, lines: list[bytes], repeats: int) -> list[Case]:

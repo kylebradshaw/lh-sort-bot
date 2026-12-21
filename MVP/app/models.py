@@ -88,15 +88,23 @@ class SuiteIn(BaseModel):
         description="Unique. Lowercase letters, digits, `_` and `-`. It is the name you pass in `suites`.",
         examples=["mine"],
     )
-    lines: list[str] = Field(
+    lines: list[str] | None = Field(
+        default=None,
         min_length=1,
-        description="One case on each line: integers separated by commas",
-        examples=[["3,1,2", "10,-4,7,0,7"]],
+        description="The data itself. One case on each line: integers separated by commas. Send `lines` or `filename`, not both.",
+    )
+    filename: str | None = Field(
+        default=None,
+        max_length=80,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.txt$",
+        description="A text file in the server's data folder, with one case on each line, such as `inputs_small.txt`. "
+        "Send `lines` or `filename`, not both.",
     )
 
 
 class SuiteInfo(BaseModel):
     name: str
+    filename: str | None = Field(description="The file in the data folder that the lines came from; null when the lines were sent")
     builtin: bool = Field(description="True for small, medium and large, which cannot be deleted")
     cases: int = Field(description="Number of lines")
     created_at: datetime
@@ -196,6 +204,8 @@ SUITE_LINE = re.compile(r"-?[0-9]{1,18}(,-?[0-9]{1,18})*")
 
 def check_lines(lines: list[str], max_lines: int, max_values: int) -> str | None:
     """Return why the lines of a suite are not acceptable, or None."""
+    if not lines:
+        return "a suite needs at least one line"
     if len(lines) > max_lines:
         return f"a suite has at most {max_lines} lines; got {len(lines)}"
     values = 0

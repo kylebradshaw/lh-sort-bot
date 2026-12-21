@@ -24,7 +24,7 @@ class Settings:
     )
     max_source_bytes: int = 100_000
     max_suite_lines: int = 100
-    max_suite_values: int = 1_000_000
+    max_suite_values: int = 3_000_000
     memory_limit_mb: int = 1_024
     max_output_bytes: int = 16_000_000
     stderr_tail_chars: int = 500

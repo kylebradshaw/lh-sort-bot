@@ -6,7 +6,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 
 - Set up: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 - Run: `./start.sh` (sets up `.venv`, reloads on change, `x` or Ctrl+C stops it) or `.venv/bin/uvicorn app.main:create_app --factory` (one worker only; there is no module-level `app`)
-- Test: `.venv/bin/pytest -q` (60 tests, about 10 seconds)
+- Test: `.venv/bin/pytest -q` (64 tests, about 10 seconds)
 - Seed: `./seed.sh` while the server is up loads every bot in `examples/` and evaluates each on the small suite; it skips bots (by name) and evaluations that exist, so it is safe to run again. A new example file must be added to `SEED_BOTS` in `app/seed.py` or a test fails
 - Fill up: `./fillup.sh [rounds]` after the seed runs every seeded bot on all three suites (about 3.5 minutes a round); every run adds evaluations
 - Add a suite: `./add_suite.sh [name] [file]` while the server is up sends a file of comma-separated integers to `POST /suites`; the default is the suite `uniq` from `~/Desktop/inputs_uniq.txt`. It needs `curl` and `jq`, skips a suite that exists, and prints the edit token
@@ -20,6 +20,6 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - `app/harness.py` uses the standard library only; it runs with `python -I`.
 - `GET /evaluations` gives JSON to API clients and a page from `app/pages.py` to a browser (`Accept: text/html`); `v` picks the page. Pages are plain server-built HTML with no script, and every bot name goes through `html.escape`.
 - Never log bot source or edit tokens.
-- Built-in suite names live in `SUITE_NAMES` (`app/config.py`) and `SUITES` (`app/fillup.py`); a test keeps them equal. Every suite, built-in or made with `POST /suites`, is in the `Store`. Routes and pages take the names from `store.suite_names()` and never spell them out; `SUITE_NAMES` is only for the loader, the default of an evaluation and the delete guard. `docs/data-model.md` has the steps to add a data set.
+- Built-in suite names live in `SUITE_NAMES` (`app/config.py`) and `SUITES` (`app/fillup.py`); a test keeps them equal. Every suite, built-in or made with `POST /suites`, is in the `Store`. `POST /suites` takes `lines` or a `filename` in the data folder, exactly one; both become cases in the store. Routes and pages take the names from `store.suite_names()` and never spell them out; `SUITE_NAMES` is only for the loader, the default of an evaluation and the delete guard. `docs/data-model.md` has the steps to add a data set.
 - Tests go through `TestClient` with real subprocesses and no mocks. Pure functions may be tested directly, and `monkeypatch` is used only to force a `500`. Use the `make_client` fixture to override settings.
 - When behavior changes, update the README tables and examples from a real run.
