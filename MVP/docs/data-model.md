@@ -168,8 +168,8 @@ A user adds a data set at run time with `POST /suites` and removes it with `DELE
 | At most 100 lines, 1,000,000 integers and 18 digits for each integer | The request builds the baselines while the client waits, and every value fits in 64 bits. The limits are `max_suite_lines` and `max_suite_values` in `Settings` |
 | The baselines are computed in the request, outside the store's lock | Other requests are not blocked. A baseline that is measured while an evaluation runs has more noise |
 | A delete removes the evaluations that ran the suite | The same rule as the delete of a bot. A new suite with an old name cannot mix its scores with the old data |
-| A suite that is deleted during a run makes that run a `404` | The same rule as a bot that is deleted during a run |
-| A suite has no edit token | A suite holds no code. A token for each suite is the next step if more than one person uses the service |
+| A suite that is deleted during a run makes that run a `404`, also when a suite with the same name is made again before the run ends | The same rule as a bot that is deleted during a run. The store compares the cases that the run used with the cases the suite has now, so a result is never stored for inputs it did not run |
+| A delete needs the suite's edit token | A delete also removes evaluations of bots that other people own, so only the person who made the suite can do it. The token works as a bot's token does: shown once, kept as a hash |
 | An evaluation with no `suites` runs the built-in suites only | The default does not change when a user adds a suite |
 
 The diagram above shows the built-in path only.

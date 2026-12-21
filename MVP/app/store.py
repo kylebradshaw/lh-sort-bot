@@ -29,6 +29,7 @@ class Store:
         self._evaluation_sources: dict[int, str] = {}  # evaluation id -> the source it ran
         self._suites: dict[str, SuiteInfo] = {}  # built-in suites first, then the users' suites, oldest first
         self._suite_cases: dict[str, list[Case]] = {}
+        self._suite_token_hashes: dict[str, str] = {}  # the users' suites only
         self._next_bot_id = 1
         self._next_evaluation_id = 1
 
@@ -85,20 +86,29 @@ class Store:
             self._evaluation_sources = {k: v for k, v in self._evaluation_sources.items() if k in self._evaluations}
             return True
 
-    def add_suite(self, name: str, cases: list[Case], builtin: bool = False) -> SuiteInfo | None:
-        """Store a suite and its cases. Returns None if the name is taken."""
+    def add_suite(self, name: str, cases: list[Case], token_hash: str | None = None) -> SuiteInfo | None:
+        """Store a suite and its cases. Returns None if the name is taken.
+
+        A built-in suite has no token hash, so nobody can delete it.
+        """
         with self._lock:
             if name in self._suites:
                 return None
-            suite = SuiteInfo(name=name, builtin=builtin, cases=len(cases), created_at=_now())
+            suite = SuiteInfo(name=name, builtin=token_hash is None, cases=len(cases), created_at=_now())
             self._suites[name] = suite
             self._suite_cases[name] = cases
+            if token_hash is not None:
+                self._suite_token_hashes[name] = token_hash
             return suite.model_copy()
 
     def list_suites(self) -> list[SuiteInfo]:
         """Built-in suites first, then the users' suites, oldest first. Without the lines."""
         with self._lock:
             return [suite.model_copy() for suite in self._suites.values()]
+
+    def suite_token_hash(self, name: str) -> str | None:
+        with self._lock:
+            return self._suite_token_hashes.get(name)
 
     def suite_names(self) -> list[str]:
         """Every suite name, in the order that every response and page uses."""
@@ -116,12 +126,16 @@ class Store:
     def suite_cases(self, names: list[str]) -> list[Case] | None:
         """The cases of these suites, in this order, or None if one of the suites does not exist."""
         with self._lock:
-            cases = []
-            for name in names:
-                if name not in self._suite_cases:
-                    return None
-                cases.extend(self._suite_cases[name])
-            return cases
+            return self._cases_of(names)
+
+    def _cases_of(self, names: list[str]) -> list[Case] | None:
+        """The body of suite_cases. The caller holds the lock."""
+        cases = []
+        for name in names:
+            if name not in self._suite_cases:
+                return None
+            cases.extend(self._suite_cases[name])
+        return cases
 
     def delete_suite(self, name: str) -> bool:
         """Delete a user's suite and every evaluation that ran it. A built-in suite is never deleted."""
@@ -131,23 +145,31 @@ class Store:
                 return False
             del self._suites[name]
             del self._suite_cases[name]
+            self._suite_token_hashes.pop(name, None)
             self._evaluations = {k: v for k, v in self._evaluations.items() if name not in v.suites}
             self._evaluation_sources = {k: v for k, v in self._evaluation_sources.items() if k in self._evaluations}
             return True
 
     def add_evaluation(
-        self, bot_id: int, bot_version: int, source: str, suites: list[str], summary: Summary, results: list[CaseResult]
+        self,
+        bot_id: int,
+        bot_version: int,
+        source: str,
+        suites: list[str],
+        cases: list[Case],
+        summary: Summary,
+        results: list[CaseResult],
     ) -> Evaluation | None:
-        """Store a finished evaluation and the source it ran.
+        """Store a finished evaluation and the source it ran. cases is what the run used.
 
-        Returns None if the bot or one of the suites was deleted during the run.
+        Returns None if the bot was deleted during the run, or if a suite was deleted. A suite that
+        was deleted and made again with the same name has other cases, so that result is dropped too.
         """
         with self._lock:
             if bot_id not in self._bots:
                 return None
-            for name in suites:
-                if name not in self._suites:
-                    return None
+            if self._cases_of(suites) != cases:
+                return None
             evaluation = Evaluation(
                 id=self._next_evaluation_id,
                 bot_id=bot_id,

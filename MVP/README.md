@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (57 tests, about 10 seconds):
+Run the tests (59 tests, about 10 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -202,10 +202,10 @@ The page sends its test requests to the address you opened it on. Section 3 says
 | `GET` | `/bots/{id}` | none | no | `200` |
 | `PUT` | `/bots/{id}` | `{name?, source}` | yes | `200` |
 | `DELETE` | `/bots/{id}` | none | yes | `204` |
-| `POST` | `/suites` | `{name, lines}` | no | `201`, with `Location` |
+| `POST` | `/suites` | `{name, lines}` | no | `201`, with `edit_token` and `Location` |
 | `GET` | `/suites` | none | no | `200` |
 | `GET` | `/suites/{name}` | none | no | `200` |
-| `DELETE` | `/suites/{name}` | none | no | `204` |
+| `DELETE` | `/suites/{name}` | none | yes | `204` |
 | `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201`, with `Location` |
 | `GET` | `/bots/{id}/evaluations` | none | no | `200` |
 | `GET` | `/evaluations` | none; query `v`, `suites`, `bot_id` | no | `200`, JSON or a page |
@@ -255,7 +255,7 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 | Suite `lines` that are not integers with commas between them, more than 100 lines, or more than 1,000,000 integers | `422` with the reason |
 | Suite `name` that is not lowercase letters, digits, `_` and `-`, or is longer than 40 characters | `422` |
 | Suite `name` that exists, built-in names included | `409` |
-| `DELETE` of `small`, `medium` or `large` | `403` |
+| `DELETE` of `small`, `medium` or `large`, with or without a token | `403` |
 | `Host` header not in the allow-list | `400` with the plain-text body `Invalid host header`; this is the only error that is not JSON, because Starlette's `TrustedHostMiddleware` writes it |
 | `Origin` header that is not this server's own origin (scheme, host and port) | `403` |
 | Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
@@ -338,7 +338,7 @@ Without the token the answer is `401` `{"detail": "Edit token required"}`. With 
 
 A suite is a named list of input cases. `small`, `medium` and `large` are built in and come from the files in `data/`. You can add your own. A suite of your own lives in memory, as the bots do, so it is gone after a restart.
 
-`POST /suites` creates one. `name` is the name that you later pass in `suites`: lowercase letters, digits, `_` and `-`, at most 40 characters, and not the name of a suite that exists. `lines` is a list of one or more strings. Each string is one case: integers with commas between them and no spaces. A suite holds at most 100 lines and 1,000,000 integers, and each integer has at most 18 digits. The response has `location: /suites/mine` in the headers:
+`POST /suites` creates one. `name` is the name that you later pass in `suites`: lowercase letters, digits, `_` and `-`, at most 40 characters, and not the name of a suite that exists. `lines` is a list of one or more strings. Each string is one case: integers with commas between them and no spaces. A suite holds at most 100 lines and 1,000,000 integers, and each integer has at most 18 digits. The response has `location: /suites/mine` in the headers and an `edit_token`. As with a bot, the token is shown once, and you need it to delete the suite:
 
 ```bash
 curl -s -X POST localhost:8000/suites \
@@ -346,7 +346,7 @@ curl -s -X POST localhost:8000/suites \
 ```
 
 ```json
-{"name": "mine", "builtin": false, "cases": 2, "created_at": "2026-12-21T18:13:14.781346Z", "lines": ["3,1,2", "10,-4,7,0,7"]}
+{"name": "mine", "builtin": false, "cases": 2, "created_at": "2026-12-21T18:13:14.781346Z", "lines": ["3,1,2", "10,-4,7,0,7"], "edit_token": "<shown once>"}
 ```
 
 To send a file that has one case on each line, let `jq` build the body:
@@ -369,7 +369,11 @@ curl -s localhost:8000/suites | jq -c '.[]'
 {"name":"mine","builtin":false,"cases":2,"created_at":"2026-12-21T18:13:14.781346Z"}
 ```
 
-`DELETE /suites/{name}` deletes a suite of your own and every evaluation that ran it, and returns `204`. It needs no token. A built-in suite cannot be deleted.
+`DELETE /suites/{name}` deletes a suite of your own and every evaluation that ran it, and returns `204`. Send the suite's edit token as a bearer token, as for a bot: `401` without a token, `403` with a wrong one. A built-in suite cannot be deleted.
+
+```bash
+curl -s -X DELETE localhost:8000/suites/mine -H "Authorization: Bearer $SUITE_TOKEN"
+```
 
 To use the suite, name it in the body of an evaluation, alone or with other suites. To see only its results, open `http://127.0.0.1:8000/evaluations?suites=mine` or select **mine** in the **Suites** links of the page.
 
@@ -702,7 +706,7 @@ start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
-tests/              57 tests through the HTTP API, with real subprocesses and no mocks
+tests/              59 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```
 

@@ -52,7 +52,11 @@ OWNER_ONLY = {
     **NOT_FOUND,
 }
 SUITE_EXISTS = {409: {"model": Error, "description": "A suite with this name exists"}}
-BUILTIN_SUITE = {403: {"model": Error, "description": "A built-in suite cannot be deleted"}, **NOT_FOUND}
+SUITE_OWNER_ONLY = {
+    401: {"model": Error, "description": "No bearer token was sent"},
+    403: {"model": Error, "description": "The token is not this suite's edit token, or the suite is built in"},
+    **NOT_FOUND,
+}
 EVALUATOR_BUSY = {
     503: {"model": Error, "description": "Another evaluation is running; see the Retry-After header"},
     **NOT_FOUND,

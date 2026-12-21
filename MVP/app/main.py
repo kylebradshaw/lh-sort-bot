@@ -23,6 +23,7 @@ from .models import (
     Health,
     PageVersion,
     Suite,
+    SuiteCreated,
     SuiteIn,
     SuiteInfo,
     SuiteNameParam,
@@ -41,7 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     store = Store()
     cases_loaded = 0
     for name, cases in load_suite(settings).items():
-        store.add_suite(name, cases, builtin=True)
+        store.add_suite(name, cases)  # no token hash: built in
         cases_loaded += len(cases)
     evaluator = Evaluator(settings, store)
     log_event("startup", cases_loaded=cases_loaded, data_dir=settings.data_dir)
@@ -126,23 +127,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post(
         "/suites",
         status_code=201,
-        response_model=Suite,
+        response_model=SuiteCreated,
         tags=["suites"],
         summary="Create a suite",
         responses=docs.SUITE_EXISTS,
     )
     def create_suite(body: SuiteIn, response: Response):
-        """Each line is one case. The expected output and the `sorted()` baseline of each case are computed now."""
+        """Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.
+        The `edit_token` is shown in this response only."""
         problem = check_lines(body.lines, settings.max_suite_lines, settings.max_suite_values)
         if problem:
             raise HTTPException(422, [{"type": "value_error", "loc": ["body", "lines"], "msg": problem}])
         lines = [line.encode("ascii") for line in body.lines]
         cases = build_cases(body.name, lines, settings.baseline_repeats)  # outside the store's lock
-        if store.add_suite(body.name, cases) is None:
+        token, token_hash = auth.new_token()
+        suite = store.add_suite(body.name, cases, token_hash)
+        if suite is None:
             raise HTTPException(409, f"A suite named {body.name!r} exists")
         log_event("suite_created", suite=body.name, cases=len(cases))
         response.headers["Location"] = f"/suites/{body.name}"
-        return store.get_suite(body.name)
+        return SuiteCreated(**suite.model_dump(), lines=body.lines, edit_token=token)
 
     @app.get("/suites", response_model=list[SuiteInfo], tags=["suites"], summary="List suites")
     def list_suites():
@@ -160,14 +164,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete(
         "/suites/{name}",
         status_code=204,
+        dependencies=[Depends(auth.require_suite_owner)],
         tags=["suites"],
         summary="Delete a suite and the evaluations that ran it",
-        responses=docs.BUILTIN_SUITE,
+        responses=docs.SUITE_OWNER_ONLY,
     )
     def delete_suite(name: SuiteNameParam):
-        """Only a suite that a user created. No token is needed."""
-        if name in SUITE_NAMES:
-            raise HTTPException(403, "A built-in suite cannot be deleted")
+        """Needs the suite's edit token. A built-in suite cannot be deleted."""
         if not store.delete_suite(name):
             raise HTTPException(404, "Suite not found")
         log_event("suite_deleted", suite=name)
