@@ -4,8 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app import auth, docs
 from app.evaluator import geometric_mean, summarize
-from app.config import SUITE_NAMES
-from app.models import STATUSES, CaseResult, Status, SuiteName
+from app.models import STATUSES, CaseResult, Status
 from app.store import Store, random_name
 from conftest import BUILTIN, create
 
@@ -45,8 +44,7 @@ def test_concurrent_creates_get_distinct_ids():
     assert store.counts() == (200, 0)
 
 
-def test_suite_and_status_names_match_the_api_types():
-    assert typing.get_args(SuiteName) == SUITE_NAMES
+def test_status_names_match_the_api_type():
     assert typing.get_args(Status) == STATUSES
 
 
@@ -118,7 +116,7 @@ def test_every_response_carries_the_security_headers(client, monkeypatch):
 def test_openapi_document_describes_the_api(client):
     document = client.get("/openapi.json").json()
     assert document["info"]["title"] == "Sort Bot Evaluation API"
-    assert [tag["name"] for tag in document["tags"]] == ["bots", "evaluations", "service"]
+    assert [tag["name"] for tag in document["tags"]] == ["bots", "suites", "evaluations", "service"]
     put = document["paths"]["/bots/{bot_id}"]["put"]
     assert {"200", "401", "403", "404", "422"} <= set(put["responses"]) and put["security"]
     assert "503" in document["paths"]["/bots/{bot_id}/evaluations"]["post"]["responses"]

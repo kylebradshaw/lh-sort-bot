@@ -78,14 +78,29 @@ One input line in one evaluation. It is a value inside `Evaluation.results` and 
 
 ### Case
 
-One line of an input file. `load_suite()` reads the files at startup and keeps the cases in `Evaluator.suite`, a dictionary from suite name to a list of `Case`. A case is not in the `Store` and no route returns it.
+One line of a suite. `build_cases()` in `app/suite.py` makes the cases: from the input files at startup for the built-in suites, and from the `lines` or the file of `POST /suites` for a user's suite. The `Store` keeps them in `_suite_cases`, a dictionary from suite name to a list of `Case`. No route returns a case as it is; `GET /suites/{name}` returns the `raw` text of each case as `lines`.
 
 | Field | Meaning |
 | --- | --- |
-| `suite`, `line`, `size` | The file, the line number and the number of elements. |
+| `suite`, `line`, `size` | The suite name, the line number and the number of elements. |
 | `raw` | The bytes of the line, sent to the bot on stdin. |
 | `expected` | The correct output, computed with `sorted()`. |
 | `baseline_ns` | The best of 5 `sorted()` runs on this input. The divisor of every `ratio`. |
+
+### Suite
+
+A named list of cases. `small`, `medium` and `large` are built in; the others are made with `POST /suites` and are in memory only. The name is the key: it is unique, and it is what an evaluation, a case result and the `suites` filter hold.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Unique. Lowercase letters, digits, `_` and `-`, at most 40 characters. It cannot hold a comma, because the `suites` filter splits on commas. |
+| `filename` | The file in the data folder that the cases came from: `inputs_small.txt` for the built-in `small`, or the `filename` of the request. Null when the request sent `lines`. It records the source only; the suite does not read the file again. |
+| `builtin` | True for the suites that the server loads at startup. A built-in suite cannot be deleted. |
+| `cases` | The number of lines. |
+| `created_at` | When the suite was stored. For a built-in suite this is the start of the server. |
+| `lines` | Only on `GET /suites/{name}` and the `201` response. The text of each case. The store does not keep a copy; it reads `Case.raw`. |
+
+A suite cannot be changed. To change the data, delete the suite and make it again. A delete removes every evaluation that ran the suite, so a name never stands for two different sets of inputs in the stored scores.
 
 ### EvaluationRow
 
@@ -122,31 +137,46 @@ Three rules protect the data:
 
 ## Data sets
 
-A data set is called a suite in the code and in the API. It is one text file, `data/inputs_<name>.txt`, with one case on each line.
+A data set is called a suite in the code and in the API. A built-in suite is one text file, `data/inputs_<name>.txt`, with one case on each line. A user's suite has the same content, sent to `POST /suites` as `lines` or named there as a `filename` in the data folder.
 
 ![How a data set moves through the service, and the steps to add one](data-sets.svg)
 
 The editable source is [`data-sets.excalidraw`](data-sets.excalidraw).
 
-### Add a data set
+### Add a built-in data set
 
-The suite names are in two places on purpose. `SUITE_NAMES` in `app/config.py` is a plain tuple that the loader, the routes and the pages loop over. `SuiteName` in `app/models.py` is a literal type, which is what makes the OpenAPI document list the names. A test fails if the two differ.
+The names of the built-in suites are in `SUITE_NAMES` in `app/config.py`, a plain tuple. The loader reads one file for each name, and an evaluation with no `suites` in the body runs these names. Every other name comes from the store, so the API takes a suite name as a string and checks it against the store.
 
-To add a data set named `huge`:
+To add a built-in data set named `huge`:
 
 1. Add the file `data/inputs_huge.txt`: one case on each line, integers with commas between them.
 2. Add `"huge"` to `SUITE_NAMES` in `app/config.py`. The position sets the order in every response and the column order on the page.
-3. Add `"huge"` to `SuiteName` in `app/models.py`.
-4. Add `"huge"` to `SUITES` in `app/fillup.py`. A test fails if you do not.
-5. Run `python -m app.export_openapi`, then update the tests and the README text that name three suites or 57 cases.
+3. Add `"huge"` to `SUITES` in `app/fillup.py`. A test fails if you do not.
+4. Run `python -m app.export_openapi`, then update the tests and the README text that name three suites or 57 cases.
 
-Nothing else changes. The loader computes the expected output and the baseline for the new cases. The evaluator, the summary, the `suites` filter with its error message, and both `/evaluations` pages with their filter links read the names from `SUITE_NAMES`.
+Nothing else changes. The loader computes the expected output and the baseline for the new cases. The evaluator, the summary, the `suites` filter with its error message, and both `/evaluations` pages with their filter links read the names from the store.
 
-This was checked on 2026-12-20 with a two-line file and steps 1 to 3 only: the new suite could be evaluated, it got a score, the `suites` filter accepted it and the `v=2` page showed a column for it. Four tests failed, as expected: the fill-up list, the committed OpenAPI file and two tests that count the suites or the cases.
+Two limits to know before the file is large. The evaluation budget is 60 s for all the suites of one run, so a slow bot gets more `skipped` cases when it runs more suites. An evaluation with no `suites` in the body runs every built-in suite, so it gets longer.
 
-Two limits to know before the file is large. The evaluation budget is 60 s for all the suites of one run, so a slow bot gets more `skipped` cases when it runs more suites. An evaluation with no `suites` in the body runs every suite, so it gets longer.
+### A data set from a user
 
-A data set that a user uploads at run time is a larger change. The suite becomes a resource with its own routes, the name is checked against the store and not against a literal type, and the baselines are computed on upload. The `Case` shape and the evaluator do not change.
+A user adds a data set at run time with `POST /suites` and removes it with `DELETE /suites/{name}`. The README has the requests, and [client-data.md](client-data.md) has the steps for a client's data file. These are the rules and the reasons:
+
+| Rule | Reason |
+| --- | --- |
+| The name is the key, and there is no numeric id | An evaluation already holds suite names in `suites`, `by_suite` and each case result, and the filter takes names |
+| The body has `lines` or `filename`, never both and never neither | The two are sources for the same data. With both, the server would have to pick one without telling the client |
+| `filename` is a plain name that ends in `.txt`, and the file must be directly in the data folder | A client must not be able to read other files of the server. The pattern refuses a folder or `..` in the name, and `read_lines()` in `app/suite.py` also refuses a link that points out of the folder |
+| Both forms end as cases in the store | The evaluator has one path. A file that changes or is removed later does not change a suite or its scores |
+| A line is checked with one pattern before any case is built | A bad line gives a `422` that names the line, and nothing is stored. The same check runs on the lines of a file |
+| At most 100 lines, 3,000,000 integers and 18 digits for each integer | The request builds the baselines while the client waits, and every value fits in 64 bits. The largest built-in file, `inputs_large.txt`, has 2,210,000 integers and must fit. The limits are `max_suite_lines` and `max_suite_values` in `Settings` |
+| The baselines are computed in the request, outside the store's lock | Other requests are not blocked. A baseline that is measured while an evaluation runs has more noise |
+| A delete removes the evaluations that ran the suite | The same rule as the delete of a bot. A new suite with an old name cannot mix its scores with the old data |
+| A suite that is deleted during a run makes that run a `404`, also when a suite with the same name is made again before the run ends | The same rule as a bot that is deleted during a run. The store compares the cases that the run used with the cases the suite has now, so a result is never stored for inputs it did not run |
+| A delete needs the suite's edit token | A delete also removes evaluations of bots that other people own, so only the person who made the suite can do it. The token works as a bot's token does: shown once, kept as a hash |
+| An evaluation with no `suites` runs the built-in suites only | The default does not change when a user adds a suite |
+
+The diagram above shows the built-in path only.
 
 ### Compare across data sets
 
