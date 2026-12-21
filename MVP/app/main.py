@@ -4,7 +4,9 @@ There is no module-level app: uvicorn calls create_app() itself, started with
 `uvicorn app.main:create_app --factory`.
 """
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from typing import Annotated
+
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 
 from . import auth, docs, observability, pages
@@ -33,7 +35,7 @@ from .models import (
 )
 from .observability import log_event
 from .store import Store
-from .suite import build_cases, load_suite
+from .suite import build_cases, load_suite, read_lines
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -42,7 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     store = Store()
     cases_loaded = 0
     for name, cases in load_suite(settings).items():
-        store.add_suite(name, cases)  # no token hash: built in
+        store.add_suite(name, cases, filename=f"inputs_{name}.txt")  # no token hash: built in
         cases_loaded += len(cases)
     evaluator = Evaluator(settings, store)
     log_event("startup", cases_loaded=cases_loaded, data_dir=settings.data_dir)
@@ -70,6 +72,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 problem = f"unknown suite {name!r}; use {', '.join(names[:-1])} or {names[-1]}"
                 raise HTTPException(422, [{"type": "value_error", "loc": loc, "msg": problem}])
         return [name for name in names if name in asked]
+
+    def suite_lines(body: SuiteIn) -> list[str]:
+        """The lines of a new suite: from the request, or from a file in the data folder. One of the two."""
+
+        def refuse(where: str, problem: str):
+            raise HTTPException(422, [{"type": "value_error", "loc": ["body", where], "msg": problem}])
+
+        if body.lines is not None and body.filename is not None:
+            refuse("filename", "send lines or filename, not both")
+        if body.lines is None and body.filename is None:
+            refuse("lines", "send lines or filename")
+        if body.filename is not None:
+            where = "filename"
+            lines = read_lines(settings.data_dir, body.filename)
+            if lines is None:
+                refuse(where, f"no file named {body.filename!r} in the data folder")
+        else:
+            where = "lines"
+            lines = body.lines
+        problem = check_lines(lines, settings.max_suite_lines, settings.max_suite_values)
+        if problem:
+            refuse(where, problem)
+        return [line.strip() for line in lines]
 
     @app.post("/bots", status_code=201, response_model=BotCreated, tags=["bots"], summary="Submit a bot")
     def create_bot(body: BotIn, response: Response):
@@ -132,21 +157,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Create a suite",
         responses=docs.SUITE_EXISTS,
     )
-    def create_suite(body: SuiteIn, response: Response):
-        """Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.
-        The `edit_token` is shown in this response only."""
-        problem = check_lines(body.lines, settings.max_suite_lines, settings.max_suite_values)
-        if problem:
-            raise HTTPException(422, [{"type": "value_error", "loc": ["body", "lines"], "msg": problem}])
-        lines = [line.encode("ascii") for line in body.lines]
-        cases = build_cases(body.name, lines, settings.baseline_repeats)  # outside the store's lock
+    def create_suite(body: Annotated[SuiteIn, Body(openapi_examples=docs.SUITE_EXAMPLES)], response: Response):
+        """Send the data as `lines`, or name a text file in the server's data folder as `filename`: one of the two.
+
+        Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.
+        Both forms give the same suite. The `edit_token` is shown in this response only."""
+        lines = suite_lines(body)
+        raw_lines = [line.encode("ascii") for line in lines]
+        cases = build_cases(body.name, raw_lines, settings.baseline_repeats)  # outside the store's lock
         token, token_hash = auth.new_token()
-        suite = store.add_suite(body.name, cases, token_hash)
+        suite = store.add_suite(body.name, cases, token_hash, body.filename)
         if suite is None:
             raise HTTPException(409, f"A suite named {body.name!r} exists")
-        log_event("suite_created", suite=body.name, cases=len(cases))
+        log_event("suite_created", suite=body.name, cases=len(cases), filename=body.filename)
         response.headers["Location"] = f"/suites/{body.name}"
-        return SuiteCreated(**suite.model_dump(), lines=body.lines, edit_token=token)
+        return SuiteCreated(**suite.model_dump(), lines=lines, edit_token=token)
 
     @app.get("/suites", response_model=list[SuiteInfo], tags=["suites"], summary="List suites")
     def list_suites():

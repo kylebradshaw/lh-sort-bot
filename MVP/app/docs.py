@@ -51,6 +51,18 @@ OWNER_ONLY = {
     403: {"model": Error, "description": "The token is not this bot's edit token"},
     **NOT_FOUND,
 }
+# The two forms of the POST /suites body. The docs pages offer them as two examples, so a test
+# request never holds both lines and filename.
+SUITE_EXAMPLES = {
+    "lines": {
+        "summary": "The data in the request",
+        "value": {"name": "mine", "lines": ["3,1,2", "10,-4,7,0,7"]},
+    },
+    "filename": {
+        "summary": "A file in the server's data folder",
+        "value": {"name": "small-again", "filename": "inputs_small.txt"},
+    },
+}
 SUITE_EXISTS = {409: {"model": Error, "description": "A suite with this name exists"}}
 SUITE_OWNER_ONLY = {
     401: {"model": Error, "description": "No bearer token was sent"},

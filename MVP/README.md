@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (60 tests, about 10 seconds):
+Run the tests (64 tests, about 10 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -202,7 +202,7 @@ The page sends its test requests to the address you opened it on. Section 3 says
 | `GET` | `/bots/{id}` | none | no | `200` |
 | `PUT` | `/bots/{id}` | `{name?, source}` | yes | `200` |
 | `DELETE` | `/bots/{id}` | none | yes | `204` |
-| `POST` | `/suites` | `{name, lines}` | no | `201`, with `edit_token` and `Location` |
+| `POST` | `/suites` | `{name, lines}` or `{name, filename}` | no | `201`, with `edit_token` and `Location` |
 | `GET` | `/suites` | none | no | `200` |
 | `GET` | `/suites/{name}` | none | no | `200` |
 | `DELETE` | `/suites/{name}` | none | yes | `204` |
@@ -252,7 +252,9 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
 | Suite deleted while an evaluation runs it | `404`; the result is discarded |
-| Suite `lines` that are not integers with commas between them, more than 100 lines, or more than 1,000,000 integers | `422` with the reason |
+| Suite data, from `lines` or from the file, that is not integers with commas between them, more than 100 lines, or more than 3,000,000 integers | `422` with the reason |
+| Suite body with both `lines` and `filename`, or with neither | `422` |
+| Suite `filename` that is not a plain `.txt` file name, or names no file in the data folder | `422` |
 | Suite `name` that is not lowercase letters, digits, `_` and `-`, or is longer than 40 characters | `422` |
 | Suite `name` that exists, built-in names included | `409` |
 | `DELETE` of `small`, `medium` or `large`, with or without a token | `403` |
@@ -338,7 +340,14 @@ Without the token the answer is `401` `{"detail": "Edit token required"}`. With 
 
 A suite is a named list of input cases. `small`, `medium` and `large` are built in and come from the files in `data/`. You can add your own. A suite of your own lives in memory, as the bots do, so it is gone after a restart.
 
-`POST /suites` creates one. `name` is the name that you later pass in `suites`: lowercase letters, digits, `_` and `-`, at most 40 characters, and not the name of a suite that exists. `lines` is a list of one or more strings. Each string is one case: integers with commas between them and no spaces. A suite holds at most 100 lines and 1,000,000 integers, and each integer has at most 18 digits. The response has `location: /suites/mine` in the headers and an `edit_token`. As with a bot, the token is shown once, and you need it to delete the suite:
+`POST /suites` creates one. `name` is the name that you later pass in `suites`: lowercase letters, digits, `_` and `-`, at most 40 characters, and not the name of a suite that exists. The data comes from one of two places, and the body must have exactly one of them:
+
+- `lines`: the data itself, a list of one or more strings.
+- `filename`: the name of a text file in the server's data folder, such as `inputs_small.txt`.
+
+In both forms each line is one case: integers with commas between them and no spaces. A suite holds at most 100 lines and 3,000,000 integers, and each integer has at most 18 digits. The server keeps the cases in its store in both forms, so the two give the same suite.
+
+With `lines`: The response has `location: /suites/mine` in the headers and an `edit_token`. As with a bot, the token is shown once, and you need it to delete the suite:
 
 ```bash
 curl -s -X POST localhost:8000/suites \
@@ -346,10 +355,35 @@ curl -s -X POST localhost:8000/suites \
 ```
 
 ```json
-{"name": "mine", "builtin": false, "cases": 2, "created_at": "2026-12-21T18:13:14.781346Z", "lines": ["3,1,2", "10,-4,7,0,7"], "edit_token": "<shown once>"}
+{"name": "mine", "filename": null, "builtin": false, "cases": 2, "created_at": "2026-12-21T18:45:51.984115Z", "lines": ["3,1,2", "10,-4,7,0,7"], "edit_token": "<shown once>"}
 ```
 
-To send a file that has one case on each line, let `jq` build the body:
+With `filename`. The file must be directly in the data folder (`data/`, or the folder that `SORTBOT_DATA_DIR` names). The name is a plain file name that ends in `.txt`: letters, digits, `_`, `-` and `.`, with no folder in it. Blank lines in the file are skipped. The server reads the file once, at this request; a later change to the file does not change the suite.
+
+```bash
+curl -s -X POST localhost:8000/suites \
+  -H 'Content-Type: application/json' -d '{"name": "small-again", "filename": "inputs_small.txt"}' | jq -c 'del(.lines)'
+```
+
+```json
+{"name":"small-again","filename":"inputs_small.txt","builtin":false,"cases":19,"created_at":"2026-12-21T18:45:50.736278Z","edit_token":"<shown once>"}
+```
+
+`./add_suite.sh` sends a file of your own data as `lines`, so the file can be anywhere on your machine. With no arguments it makes the suite `uniq` from `~/Desktop/inputs_uniq.txt`; give a name and a file to make another one. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart.
+
+```bash
+./add_suite.sh                        # the suite "uniq" from ~/Desktop/inputs_uniq.txt
+./add_suite.sh mine ~/my_inputs.txt   # another name and file
+```
+
+```text
+Created the suite "uniq" with 19 cases from /Users/kb/Desktop/inputs_uniq.txt
+Edit token, shown once and needed to delete the suite:
+  <the token>
+Use it: POST /bots/{id}/evaluations with {"suites": ["uniq"]}, then open http://127.0.0.1:8000/evaluations?suites=uniq
+```
+
+The script sends a file that has one case on each line. It lets `jq` build the body, as this command does:
 
 ```bash
 jq -Rn --arg name mine '{name: $name, lines: [inputs | select(length > 0)]}' my_inputs.txt \
@@ -363,10 +397,11 @@ curl -s localhost:8000/suites | jq -c '.[]'
 ```
 
 ```json
-{"name":"small","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221265Z"}
-{"name":"medium","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221881Z"}
-{"name":"large","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221889Z"}
-{"name":"mine","builtin":false,"cases":2,"created_at":"2026-12-21T18:13:14.781346Z"}
+{"name":"small","filename":"inputs_small.txt","builtin":true,"cases":19,"created_at":"2026-12-21T18:45:46.221265Z"}
+{"name":"medium","filename":"inputs_medium.txt","builtin":true,"cases":19,"created_at":"2026-12-21T18:45:46.221881Z"}
+{"name":"large","filename":"inputs_large.txt","builtin":true,"cases":19,"created_at":"2026-12-21T18:45:46.221889Z"}
+{"name":"small-again","filename":"inputs_small.txt","builtin":false,"cases":19,"created_at":"2026-12-21T18:45:50.736278Z"}
+{"name":"mine","filename":null,"builtin":false,"cases":2,"created_at":"2026-12-21T18:45:51.984115Z"}
 ```
 
 `DELETE /suites/{name}` deletes a suite of your own and every evaluation that ran it, and returns `204`. Send the suite's edit token as a bearer token, as for a bot: `401` without a token, `403` with a wrong one. A built-in suite cannot be deleted.
@@ -390,12 +425,14 @@ curl -s 'localhost:8000/evaluations?suites=mine' | jq -c '.[] | [.id, .suites, .
 
 The score is high because these two inputs sort in less than a microsecond; see the known limits of the measurement in section 4.
 
-A name that exists, a line that is not integers with commas, a bad name and a delete of a built-in suite give these answers:
+A name that exists, a line that is not integers with commas, a bad name, both `lines` and `filename`, a file that is not in the data folder and a delete of a built-in suite give these answers:
 
 ```json
 {"detail": "A suite named 'mine' exists"}
 {"detail": [{"type": "value_error", "loc": ["body", "lines"], "msg": "line 1 is not integers separated by commas, such as 3,1,2"}]}
 {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "name"], "msg": "String should match pattern '^[a-z0-9][a-z0-9_-]*$'"}]}
+{"detail": [{"type": "value_error", "loc": ["body", "filename"], "msg": "send lines or filename, not both"}]}
+{"detail": [{"type": "value_error", "loc": ["body", "filename"], "msg": "no file named 'inputs_nope.txt' in the data folder"}]}
 {"detail": "A built-in suite cannot be deleted"}
 ```
 
@@ -705,8 +742,9 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
+add_suite.sh        adds your own data file as a suite; "uniq" from ~/Desktop/inputs_uniq.txt by default
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
-tests/              60 tests through the HTTP API, with real subprocesses and no mocks
+tests/              64 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```
 
