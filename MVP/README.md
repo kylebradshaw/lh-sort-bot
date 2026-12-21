@@ -349,7 +349,21 @@ curl -s -X POST localhost:8000/suites \
 {"name": "mine", "builtin": false, "cases": 2, "created_at": "2026-12-21T18:13:14.781346Z", "lines": ["3,1,2", "10,-4,7,0,7"], "edit_token": "<shown once>"}
 ```
 
-To send a file that has one case on each line, let `jq` build the body:
+`./add_suite.sh` does this for a file of your own data. With no arguments it makes the suite `uniq` from `~/Desktop/inputs_uniq.txt`; give a name and a file to make another one. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart.
+
+```bash
+./add_suite.sh                        # the suite "uniq" from ~/Desktop/inputs_uniq.txt
+./add_suite.sh mine ~/my_inputs.txt   # another name and file
+```
+
+```text
+Created the suite "uniq" with 19 cases from /Users/kb/Desktop/inputs_uniq.txt
+Edit token, shown once and needed to delete the suite:
+  <the token>
+Use it: POST /bots/{id}/evaluations with {"suites": ["uniq"]}, then open http://127.0.0.1:8000/evaluations?suites=uniq
+```
+
+The script sends a file that has one case on each line. It lets `jq` build the body, as this command does:
 
 ```bash
 jq -Rn --arg name mine '{name: $name, lines: [inputs | select(length > 0)]}' my_inputs.txt \
@@ -705,6 +719,7 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
+add_suite.sh        adds your own data file as a suite; "uniq" from ~/Desktop/inputs_uniq.txt by default
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
 tests/              60 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
