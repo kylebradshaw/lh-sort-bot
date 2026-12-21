@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# New Suite add here
 SuiteName = Literal["small", "medium", "large"]
 Status = Literal["ok", "wrong_output", "error", "timeout", "skipped"]
 STATUSES: tuple[str, ...] = ("ok", "wrong_output", "error", "timeout", "skipped")
