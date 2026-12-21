@@ -137,11 +137,14 @@ class Store:
             cases.extend(self._suite_cases[name])
         return cases
 
-    def delete_suite(self, name: str) -> bool:
-        """Delete a user's suite and every evaluation that ran it. A built-in suite is never deleted."""
+    def delete_suite(self, name: str, token_hash: str) -> bool:
+        """Delete a user's suite and every evaluation that ran it. A built-in suite is never deleted.
+
+        token_hash is the hash that the caller's token matched. A name can be used again, so the
+        suite is deleted only if it still has that hash: it is the suite the caller owns.
+        """
         with self._lock:
-            suite = self._suites.get(name)
-            if suite is None or suite.builtin:
+            if name not in self._suites or self._suite_token_hashes.get(name) != token_hash:
                 return False
             del self._suites[name]
             del self._suite_cases[name]

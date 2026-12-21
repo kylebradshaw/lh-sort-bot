@@ -59,7 +59,8 @@ def require_suite_owner(
     name: SuiteNameParam,
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-) -> None:
+) -> str:
+    """Check the suite's edit token. Returns the token hash that matched, for the delete to check again."""
     if name in SUITE_NAMES:
         raise HTTPException(403, "A built-in suite cannot be deleted")
     token_hash = request.app.state.store.suite_token_hash(name)
@@ -69,6 +70,7 @@ def require_suite_owner(
         raise HTTPException(401, "Edit token required", headers={"WWW-Authenticate": "Bearer"})
     if not verify_token(credentials.credentials, token_hash):
         raise HTTPException(403, "Wrong edit token for this suite")
+    return token_hash
 
 
 def install_local_only(app: FastAPI, allowed_hosts: tuple[str, ...]) -> None:

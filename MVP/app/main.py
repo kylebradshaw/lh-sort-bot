@@ -164,14 +164,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete(
         "/suites/{name}",
         status_code=204,
-        dependencies=[Depends(auth.require_suite_owner)],
         tags=["suites"],
         summary="Delete a suite and the evaluations that ran it",
         responses=docs.SUITE_OWNER_ONLY,
     )
-    def delete_suite(name: SuiteNameParam):
+    def delete_suite(name: SuiteNameParam, token_hash: str = Depends(auth.require_suite_owner)):
         """Needs the suite's edit token. A built-in suite cannot be deleted."""
-        if not store.delete_suite(name):
+        if not store.delete_suite(name, token_hash):
             raise HTTPException(404, "Suite not found")
         log_event("suite_deleted", suite=name)
         return Response(status_code=204)

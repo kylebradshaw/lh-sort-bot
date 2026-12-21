@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (59 tests, about 10 seconds):
+Run the tests (60 tests, about 10 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -706,7 +706,7 @@ start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
-tests/              59 tests through the HTTP API, with real subprocesses and no mocks
+tests/              60 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```
 

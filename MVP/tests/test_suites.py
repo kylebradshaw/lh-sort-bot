@@ -174,3 +174,15 @@ def test_suite_replaced_during_a_run_discards_the_result(client):
     worker.join()
     assert done["evaluation"] is None, "the run used the old lines, so it is not stored under the new suite"
     assert client.get("/evaluations").json() == []
+
+
+def test_a_checked_token_does_not_delete_a_suite_that_took_the_name(client):
+    _, headers = create_suite(client)
+    store = client.app.state.store
+    old_hash = store.suite_token_hash("mine")
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
+    create_suite(client, lines=["9,8,7,6"])
+    assert store.delete_suite("mine", old_hash) is False, "the old owner's check does not open the new suite"
+    assert client.delete("/suites/mine", headers=headers).status_code == 403
+    assert client.get("/suites/mine").json()["lines"] == ["9,8,7,6"]
+    assert store.delete_suite("small", "") is False
