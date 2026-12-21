@@ -9,14 +9,15 @@ LINES = ["3,1,2", "10,-4,7,0,7"]
 def create_suite(client, name="mine", lines=LINES):
     response = client.post("/suites", json={"name": name, "lines": lines})
     assert response.status_code == 201, response.text
-    return response
+    return response, {"Authorization": f"Bearer {response.json()['edit_token']}"}
 
 
 def test_create_get_list_delete(client):
-    response = create_suite(client)
+    response, headers = create_suite(client)
     suite = response.json()
     assert response.headers["Location"] == "/suites/mine"
     assert (suite["name"], suite["builtin"], suite["cases"], suite["lines"]) == ("mine", False, 2, LINES)
+    assert suite.pop("edit_token"), "the token is in the create response only"
     assert client.get("/suites/mine").json() == suite
     listed = client.get("/suites").json()
     assert [(row["name"], row["builtin"], row["cases"]) for row in listed] == [
@@ -27,9 +28,10 @@ def test_create_get_list_delete(client):
     ]
     assert "lines" not in listed[0]
     assert client.get("/suites/small").json()["lines"][0] == "3,1,2"
-    assert client.delete("/suites/mine").status_code == 204
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
     assert client.get("/suites/mine").status_code == 404
     assert len(client.get("/suites").json()) == 3
+    assert client.app.state.store._suite_token_hashes == {}
 
 
 def test_a_bot_is_evaluated_against_a_custom_suite(client):
@@ -88,14 +90,29 @@ def test_bad_suites_are_refused(make_client):
     assert client.get("/suites").json()[-1]["name"] == "large", "nothing was stored"
 
 
+def test_delete_needs_the_suite_edit_token(client):
+    _, headers = create_suite(client)
+    _, other_headers = create_suite(client, name="other")
+    bot, bot_headers = create(client)
+    evaluate(client, bot["id"], ["mine"])
+    missing = client.delete("/suites/mine")
+    assert missing.status_code == 401 and missing.headers["WWW-Authenticate"] == "Bearer"
+    for wrong in ({"Authorization": "Bearer not-the-token"}, other_headers, bot_headers):
+        assert client.delete("/suites/mine", headers=wrong).status_code == 403
+    assert client.get("/suites/mine").status_code == 200 and len(client.get("/evaluations").json()) == 1
+    assert "edit_token" not in client.get("/suites/mine").json()
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
+
+
 def test_suite_names_are_unique_and_built_in_suites_are_read_only(client):
-    create_suite(client)
+    _, headers = create_suite(client)
     assert client.post("/suites", json={"name": "mine", "lines": ["1"]}).status_code == 409
     assert client.post("/suites", json={"name": "small", "lines": ["1"]}).status_code == 409
     assert client.get("/suites/mine").json()["lines"] == LINES, "the first suite is kept"
     assert client.delete("/suites/small").status_code == 403
+    assert client.delete("/suites/small", headers=headers).status_code == 403
     assert client.get("/suites/small").status_code == 200
-    assert client.delete("/suites/nope").status_code == 404
+    assert client.delete("/suites/nope", headers=headers).status_code == 404
     assert client.get("/suites/nope").status_code == 404
 
 
@@ -113,10 +130,10 @@ def test_unknown_suite_is_422_and_names_the_choices(client):
 
 
 def test_delete_removes_the_evaluations_that_ran_the_suite(client):
-    create_suite(client)
+    _, headers = create_suite(client)
     bot, _ = create(client)
     evaluate(client, bot["id"], ["small"]), evaluate(client, bot["id"], ["mine"]), evaluate(client, bot["id"], ["small", "mine"])
-    assert client.delete("/suites/mine").status_code == 204
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
     assert [row["id"] for row in client.get("/evaluations").json()] == [1]
     assert client.get("/evaluations/2").status_code == 404
     assert list(client.app.state.store._evaluation_sources) == [1]
@@ -124,7 +141,7 @@ def test_delete_removes_the_evaluations_that_ran_the_suite(client):
 
 
 def test_suite_deleted_during_a_run_discards_the_result(client):
-    create_suite(client)
+    _, headers = create_suite(client)
     slow = "import time\n\ndef sort(arr):\n    time.sleep(0.15)\n    return sorted(arr)\n"
     bot, _ = create(client, source=slow)
     evaluator = client.app.state.evaluator
@@ -135,8 +152,25 @@ def test_suite_deleted_during_a_run_discards_the_result(client):
     worker.start()
     while not evaluator.lock.locked() and worker.is_alive():
         time.sleep(0.01)
-    assert client.delete("/suites/mine").status_code == 204
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
     worker.join()
     assert done["response"].status_code == 404
     assert done["response"].json() == {"detail": "A suite was deleted during the run"}
     assert client.app.state.store.counts() == (1, 0)
+
+
+def test_suite_replaced_during_a_run_discards_the_result(client):
+    _, headers = create_suite(client)
+    slow = "import time\n\ndef sort(arr):\n    time.sleep(0.15)\n    return sorted(arr)\n"
+    bot, _ = create(client, source=slow)
+    evaluator = client.app.state.evaluator
+    done = {}
+    worker = threading.Thread(target=lambda: done.update(evaluation=evaluator.run(bot["id"], ["mine"])))
+    worker.start()
+    while not evaluator.lock.locked() and worker.is_alive():
+        time.sleep(0.01)
+    assert client.delete("/suites/mine", headers=headers).status_code == 204
+    create_suite(client, lines=["9,8,7,6"])
+    worker.join()
+    assert done["evaluation"] is None, "the run used the old lines, so it is not stored under the new suite"
+    assert client.get("/evaluations").json() == []

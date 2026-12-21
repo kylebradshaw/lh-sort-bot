@@ -324,7 +324,7 @@
           "suites"
         ],
         "summary": "Create a suite",
-        "description": "Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.",
+        "description": "Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.\nThe `edit_token` is shown in this response only.",
         "operationId": "create_suite_suites_post",
         "requestBody": {
           "content": {
@@ -342,7 +342,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Suite"
+                  "$ref": "#/components/schemas/SuiteCreated"
                 }
               }
             }
@@ -432,8 +432,13 @@
           "suites"
         ],
         "summary": "Delete a suite and the evaluations that ran it",
-        "description": "Only a suite that a user created. No token is needed.",
+        "description": "Needs the suite's edit token. A built-in suite cannot be deleted.",
         "operationId": "delete_suite_suites__name__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "name",
@@ -454,8 +459,18 @@
           "204": {
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "A built-in suite cannot be deleted",
+            "description": "The token is not this suite's edit token, or the suite is built in",
             "content": {
               "application/json": {
                 "schema": {
@@ -1237,6 +1252,51 @@
         ],
         "title": "Suite"
       },
+      "SuiteCreated": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "builtin": {
+            "type": "boolean",
+            "title": "Builtin",
+            "description": "True for small, medium and large, which cannot be deleted"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases",
+            "description": "Number of lines"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "edit_token": {
+            "type": "string",
+            "title": "Edit Token",
+            "description": "Shown once. Send it as a bearer token to DELETE this suite."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "builtin",
+          "cases",
+          "created_at",
+          "lines",
+          "edit_token"
+        ],
+        "title": "SuiteCreated"
+      },
       "SuiteIn": {
         "properties": {
           "name": {
@@ -1468,7 +1528,7 @@
     "securitySchemes": {
       "HTTPBearer": {
         "type": "http",
-        "description": "The edit_token returned by POST /bots",
+        "description": "The edit_token returned by POST /bots or POST /suites",
         "scheme": "bearer"
       }
     }

@@ -106,6 +106,10 @@ class Suite(SuiteInfo):
     lines: list[str]
 
 
+class SuiteCreated(Suite):
+    edit_token: str = Field(description="Shown once. Send it as a bearer token to DELETE this suite.")
+
+
 class CaseResult(BaseModel):
     suite: str
     line: int = Field(description="Line number of the case in the suite's lines")

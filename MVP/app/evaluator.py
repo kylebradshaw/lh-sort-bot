@@ -106,7 +106,7 @@ class Evaluator:
             )
         finally:
             self.lock.release()
-        return self.store.add_evaluation(bot.id, bot.version, bot.source, suites, summary, results)
+        return self.store.add_evaluation(bot.id, bot.version, bot.source, suites, cases, summary, results)
 
     def _run_cases(self, source: str, cases: list[Case]) -> list[CaseResult]:
         deadline = time.monotonic() + self.settings.budget_s
