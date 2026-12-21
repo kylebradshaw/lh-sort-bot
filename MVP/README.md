@@ -369,21 +369,21 @@ curl -s -X POST localhost:8000/suites \
 {"name":"small-again","filename":"inputs_small.txt","builtin":false,"cases":19,"created_at":"2026-12-21T18:45:50.736278Z","edit_token":"<shown once>"}
 ```
 
-`./add_suite.sh` sends a file of your own data as `lines`, so the file can be anywhere on your machine. With no arguments it makes the suite `uniq` from `~/Desktop/inputs_uniq.txt`; give a name and a file to make another one. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart.
+`./add_suite.sh` sends data of your own as `lines`. With no arguments it makes the suite `uniq` from the three lines in the script: `1,3,4,5,6,7`, `4,1,2,4,6,7,7` and `12,523,6434,3123`. Give a name and a file to send the lines of a file instead; the file can be anywhere on your machine. It prints the edit token. A suite that exists is left as it is, so you can run the script again, and you must run it again after a server restart.
 
 ```bash
-./add_suite.sh                        # the suite "uniq" from ~/Desktop/inputs_uniq.txt
-./add_suite.sh mine ~/my_inputs.txt   # another name and file
+./add_suite.sh                        # the suite "uniq" from the lines in the script
+./add_suite.sh mine ~/my_inputs.txt   # another name, with the lines of a file
 ```
 
 ```text
-Created the suite "uniq" with 19 cases from /Users/kb/Desktop/inputs_uniq.txt
+Created the suite "uniq" with 3 cases from the lines in add_suite.sh
 Edit token, shown once and needed to delete the suite:
   <the token>
 Use it: POST /bots/{id}/evaluations with {"suites": ["uniq"]}, then open http://127.0.0.1:8000/evaluations?suites=uniq
 ```
 
-The script sends a file that has one case on each line. It lets `jq` build the body, as this command does:
+For a file, the script lets `jq` build the body from the lines that are not empty, as this command does:
 
 ```bash
 jq -Rn --arg name mine '{name: $name, lines: [inputs | select(length > 0)]}' my_inputs.txt \
@@ -742,7 +742,7 @@ examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
-add_suite.sh        adds your own data file as a suite; "uniq" from ~/Desktop/inputs_uniq.txt by default
+add_suite.sh        adds your own data as a suite; "uniq" from the lines in the script by default
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
 tests/              64 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
