@@ -6,8 +6,10 @@ from conftest import BROKEN, create, evaluate
 LINES = ["3,1,2", "10,-4,7,0,7"]
 
 
-def create_suite(client, name="mine", lines=LINES):
-    response = client.post("/suites", json={"name": name, "lines": lines})
+def create_suite(client, name="mine", lines=LINES, filename=None):
+    """Create a suite from lines, or from a file in the data folder when filename is given."""
+    body = {"name": name, "filename": filename} if filename else {"name": name, "lines": lines}
+    response = client.post("/suites", json=body)
     assert response.status_code == 201, response.text
     return response, {"Authorization": f"Bearer {response.json()['edit_token']}"}
 
@@ -17,6 +19,7 @@ def test_create_get_list_delete(client):
     suite = response.json()
     assert response.headers["Location"] == "/suites/mine"
     assert (suite["name"], suite["builtin"], suite["cases"], suite["lines"]) == ("mine", False, 2, LINES)
+    assert suite["filename"] is None, "the lines were sent, so there is no file"
     assert suite.pop("edit_token"), "the token is in the create response only"
     assert client.get("/suites/mine").json() == suite
     listed = client.get("/suites").json()
@@ -27,6 +30,7 @@ def test_create_get_list_delete(client):
         ("mine", False, 2),
     ]
     assert "lines" not in listed[0]
+    assert [row["filename"] for row in listed] == ["inputs_small.txt", "inputs_medium.txt", "inputs_large.txt", None]
     assert client.get("/suites/small").json()["lines"][0] == "3,1,2"
     assert client.delete("/suites/mine", headers=headers).status_code == 204
     assert client.get("/suites/mine").status_code == 404
@@ -186,3 +190,67 @@ def test_a_checked_token_does_not_delete_a_suite_that_took_the_name(client):
     assert client.delete("/suites/mine", headers=headers).status_code == 403
     assert client.get("/suites/mine").json()["lines"] == ["9,8,7,6"]
     assert store.delete_suite("small", "") is False
+
+
+def test_a_suite_is_created_from_a_file_in_the_data_folder(client, tmp_path):
+    (tmp_path / "inputs_uniq.txt").write_text("4,2,9\n\n  7,7,1,0  \n", encoding="ascii")
+    response, headers = create_suite(client, name="uniq", filename="inputs_uniq.txt")
+    suite = response.json()
+    assert (suite["name"], suite["filename"], suite["builtin"], suite["cases"]) == ("uniq", "inputs_uniq.txt", False, 2)
+    assert suite["lines"] == ["4,2,9", "7,7,1,0"], "blank lines and spaces around a line are dropped"
+    assert suite.pop("edit_token") and client.get("/suites/uniq").json() == suite
+    assert client.get("/suites").json()[-1]["filename"] == "inputs_uniq.txt"
+    bot, _ = create(client)
+    evaluation = evaluate(client, bot["id"], ["uniq"])
+    assert [(case["line"], case["size"], case["status"]) for case in evaluation["results"]] == [(1, 3, "ok"), (2, 4, "ok")]
+    assert [row["id"] for row in client.get("/evaluations?suites=uniq").json()] == [1]
+    (tmp_path / "inputs_uniq.txt").unlink()
+    assert client.get("/suites/uniq").json()["lines"] == ["4,2,9", "7,7,1,0"], "the store keeps the data, not the file"
+    assert client.delete("/suites/uniq", headers=headers).status_code == 204
+
+
+def test_a_built_in_file_can_be_loaded_again_under_another_name(client):
+    response, _ = create_suite(client, name="small-again", filename="inputs_small.txt")
+    assert response.json()["lines"] == client.get("/suites/small").json()["lines"]
+
+
+def test_a_suite_takes_lines_or_a_filename_and_not_both(client):
+    def problem(body):
+        response = client.post("/suites", json={"name": "mine", **body})
+        assert response.status_code == 422, body
+        error = response.json()["detail"][0]
+        return error["loc"], error["msg"]
+
+    assert problem({"lines": LINES, "filename": "inputs_small.txt"}) == (["body", "filename"], "send lines or filename, not both")
+    assert problem({}) == (["body", "lines"], "send lines or filename")
+    assert problem({"lines": None, "filename": None}) == (["body", "lines"], "send lines or filename")
+    assert client.get("/suites/mine").status_code == 404
+
+
+def test_a_filename_only_opens_a_text_file_in_the_data_folder(client, tmp_path):
+    outside = tmp_path.parent / "outside.txt"
+    outside.write_text("1,2,3\n", encoding="ascii")
+    (tmp_path / "folder").mkdir()
+    (tmp_path / "folder" / "inside.txt").write_text("1,2,3\n", encoding="ascii")
+    (tmp_path / "link.txt").symlink_to(outside)
+    (tmp_path / "words.txt").write_text("not,numbers\n", encoding="ascii")
+    (tmp_path / "binary.txt").write_bytes(b"1,2,\xff\n")
+    (tmp_path / "empty.txt").write_text("\n\n", encoding="ascii")
+
+    def post(filename):
+        return client.post("/suites", json={"name": "mine", "filename": filename})
+
+    names = ("../outside.txt", "..\\outside.txt", str(outside), "folder/inside.txt", "/etc/hosts", ".hidden.txt", "..txt")
+    for filename in names + ("inputs_small", "notes.md", "", "x" * 80 + ".txt", "a b.txt"):
+        response = post(filename)
+        assert response.status_code == 422, filename
+        assert response.json()["detail"][0]["type"] in ("string_pattern_mismatch", "string_too_long"), filename
+    missing = post("inputs_nope.txt").json()["detail"][0]
+    assert missing == {"type": "value_error", "loc": ["body", "filename"], "msg": "no file named 'inputs_nope.txt' in the data folder"}
+    assert post("link.txt").json()["detail"][0]["msg"] == "no file named 'link.txt' in the data folder"
+    assert post("folder").status_code == 422
+    assert post("words.txt").json()["detail"][0]["msg"].startswith("line 1 is not integers")
+    assert post("binary.txt").json()["detail"][0]["msg"].startswith("line 1 is not integers")
+    assert post("empty.txt").json()["detail"][0]["msg"] == "a suite needs at least one line"
+    assert str(tmp_path) not in post("inputs_nope.txt").text, "the answer does not show the server's folder"
+    assert client.get("/suites/mine").status_code == 404
