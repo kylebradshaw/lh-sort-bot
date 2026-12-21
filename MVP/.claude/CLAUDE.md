@@ -9,7 +9,7 @@ Take-home for a backend interview. The plan is `../Assignment/.claude/plans/MVP-
 - Test: `.venv/bin/pytest -q` (64 tests, about 10 seconds)
 - Seed: `./seed.sh` while the server is up loads every bot in `examples/` and evaluates each on the small suite; it skips bots (by name) and evaluations that exist, so it is safe to run again. A new example file must be added to `SEED_BOTS` in `app/seed.py` or a test fails
 - Fill up: `./fillup.sh [rounds]` after the seed runs every seeded bot on all three suites (about 3.5 minutes a round); every run adds evaluations
-- Add a suite: `./add_suite.sh [name] [file]` while the server is up sends lines of comma-separated integers to `POST /suites`; with no arguments it makes the suite `uniq` from the three lines in the script, and with a file it sends that file's lines. It needs `curl` and `jq`, skips a suite that exists, and prints the edit token
+- Add a suite: `./add_suite.sh` while the server is up sends one curl request to `POST /suites` that adds the suite `uniq` with three lines, and prints the response with the edit token. A second run gets a `409` and changes nothing
 - OpenAPI export: `.venv/bin/python -m app.export_openapi` after any change to a route or model; a test fails when `docs/openapi.json` is out of date
 
 ## Conventions
