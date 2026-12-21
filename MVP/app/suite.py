@@ -1,4 +1,7 @@
-"""Load the input files once: raw bytes, expected output and a sorted() baseline per case."""
+"""Build the cases of a suite: raw bytes, expected output and a sorted() baseline per case.
+
+The built-in suites come from the input files, once, at startup. A user's suite comes from POST /suites.
+"""
 
 import time
 from dataclasses import dataclass
@@ -27,27 +30,33 @@ def _baseline_ns(values: list[int], repeats: int) -> int:
     return max(best or 1, 1)
 
 
+def build_cases(name: str, lines: list[bytes], repeats: int) -> list[Case]:
+    """One case for each line of comma-separated integers. A blank line is skipped but still counted."""
+    cases = []
+    for number, raw in enumerate(lines, start=1):
+        raw = raw.strip()
+        if not raw:
+            continue
+        values = [int(item) for item in raw.split(b",")]
+        cases.append(
+            Case(
+                suite=name,
+                line=number,
+                size=len(values),
+                raw=raw,
+                expected=",".join(map(str, sorted(values))).encode("ascii"),
+                baseline_ns=_baseline_ns(values, repeats),
+            )
+        )
+    return cases
+
+
 def load_suite(settings: Settings) -> dict[str, list[Case]]:
+    """The built-in suites, read from the files in the data folder."""
     suite: dict[str, list[Case]] = {}
     for name in SUITE_NAMES:
         path = Path(settings.data_dir) / f"inputs_{name}.txt"
         if not path.is_file():
             raise RuntimeError(f"Input file not found: {path}. Set SORTBOT_DATA_DIR.")
-        cases = []
-        for number, raw in enumerate(path.read_bytes().splitlines(), start=1):
-            raw = raw.strip()
-            if not raw:
-                continue
-            values = [int(item) for item in raw.split(b",")]
-            cases.append(
-                Case(
-                    suite=name,
-                    line=number,
-                    size=len(values),
-                    raw=raw,
-                    expected=",".join(map(str, sorted(values))).encode("ascii"),
-                    baseline_ns=_baseline_ns(values, settings.baseline_repeats),
-                )
-            )
-        suite[name] = cases
+        suite[name] = build_cases(name, path.read_bytes().splitlines(), settings.baseline_repeats)
     return suite
