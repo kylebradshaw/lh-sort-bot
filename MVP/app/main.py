@@ -4,9 +4,7 @@ There is no module-level app: uvicorn calls create_app() itself, started with
 `uvicorn app.main:create_app --factory`.
 """
 
-from typing import Annotated
-
-from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 
 from . import auth, docs, observability, pages
@@ -24,29 +22,20 @@ from .models import (
     EvaluationRow,
     Health,
     PageVersion,
-    Suite,
-    SuiteCreated,
-    SuiteIn,
-    SuiteInfo,
-    SuiteNameParam,
     SuitesFilter,
-    check_lines,
     check_source,
 )
 from .observability import log_event
 from .store import Store
-from .suite import build_cases, load_suite, read_lines
-
+from .suite import load_suite
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     observability.setup_logging(settings.log_level)
+    suite = load_suite(settings)
     store = Store()
-    cases_loaded = 0
-    for name, cases in load_suite(settings).items():
-        store.add_suite(name, cases, filename=f"inputs_{name}.txt")  # no token hash: built in
-        cases_loaded += len(cases)
-    evaluator = Evaluator(settings, store)
+    evaluator = Evaluator(settings, suite, store)
+    cases_loaded = sum(len(cases) for cases in suite.values())
     log_event("startup", cases_loaded=cases_loaded, data_dir=settings.data_dir)
 
     app = FastAPI(title=docs.TITLE, version=docs.VERSION, description=docs.DESCRIPTION, openapi_tags=docs.TAGS)
@@ -63,38 +52,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if problem:
             raise HTTPException(422, [{"type": "value_error", "loc": ["body", "source"], "msg": problem}])
         return body.source
-
-    def known_suites(asked: list[str], loc: list[str]) -> list[str]:
-        """The asked suites in the store's order. An unknown name is a 422."""
-        names = store.suite_names()
-        for name in asked:
-            if name not in names:
-                problem = f"unknown suite {name!r}; use {', '.join(names[:-1])} or {names[-1]}"
-                raise HTTPException(422, [{"type": "value_error", "loc": loc, "msg": problem}])
-        return [name for name in names if name in asked]
-
-    def suite_lines(body: SuiteIn) -> list[str]:
-        """The lines of a new suite: from the request, or from a file in the data folder. One of the two."""
-
-        def refuse(where: str, problem: str):
-            raise HTTPException(422, [{"type": "value_error", "loc": ["body", where], "msg": problem}])
-
-        if body.lines is not None and body.filename is not None:
-            refuse("filename", "send lines or filename, not both")
-        if body.lines is None and body.filename is None:
-            refuse("lines", "send lines or filename")
-        if body.filename is not None:
-            where = "filename"
-            lines = read_lines(settings.data_dir, body.filename)
-            if lines is None:
-                refuse(where, f"no file named {body.filename!r} in the data folder")
-        else:
-            where = "lines"
-            lines = body.lines
-        problem = check_lines(lines, settings.max_suite_lines, settings.max_suite_values)
-        if problem:
-            refuse(where, problem)
-        return [line.strip() for line in lines]
 
     @app.post("/bots", status_code=201, response_model=BotCreated, tags=["bots"], summary="Submit a bot")
     def create_bot(body: BotIn, response: Response):
@@ -150,57 +107,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response(status_code=204)
 
     @app.post(
-        "/suites",
-        status_code=201,
-        response_model=SuiteCreated,
-        tags=["suites"],
-        summary="Create a suite",
-        responses=docs.SUITE_EXISTS,
-    )
-    def create_suite(body: Annotated[SuiteIn, Body(openapi_examples=docs.SUITE_EXAMPLES)], response: Response):
-        """Send the data as `lines`, or name a text file in the server's data folder as `filename`: one of the two.
-
-        Each line is one case. The expected output and the `sorted()` baseline of each case are computed now.
-        Both forms give the same suite. The `edit_token` is shown in this response only."""
-        lines = suite_lines(body)
-        raw_lines = [line.encode("ascii") for line in lines]
-        cases = build_cases(body.name, raw_lines, settings.baseline_repeats)  # outside the store's lock
-        token, token_hash = auth.new_token()
-        suite = store.add_suite(body.name, cases, token_hash, body.filename)
-        if suite is None:
-            raise HTTPException(409, f"A suite named {body.name!r} exists")
-        log_event("suite_created", suite=body.name, cases=len(cases), filename=body.filename)
-        response.headers["Location"] = f"/suites/{body.name}"
-        return SuiteCreated(**suite.model_dump(), lines=lines, edit_token=token)
-
-    @app.get("/suites", response_model=list[SuiteInfo], tags=["suites"], summary="List suites")
-    def list_suites():
-        """Built-in suites first, then your own, oldest first. Without the lines."""
-        return store.list_suites()
-
-    @app.get("/suites/{name}", response_model=Suite, tags=["suites"], summary="Get a suite", responses=docs.NOT_FOUND)
-    def get_suite(name: SuiteNameParam):
-        """With its lines. The built-in `large` suite is about 12 MB."""
-        suite = store.get_suite(name)
-        if suite is None:
-            raise HTTPException(404, "Suite not found")
-        return suite
-
-    @app.delete(
-        "/suites/{name}",
-        status_code=204,
-        tags=["suites"],
-        summary="Delete a suite and the evaluations that ran it",
-        responses=docs.SUITE_OWNER_ONLY,
-    )
-    def delete_suite(name: SuiteNameParam, token_hash: str = Depends(auth.require_suite_owner)):
-        """Needs the suite's edit token. A built-in suite cannot be deleted."""
-        if not store.delete_suite(name, token_hash):
-            raise HTTPException(404, "Suite not found")
-        log_event("suite_deleted", suite=name)
-        return Response(status_code=204)
-
-    @app.post(
         "/bots/{bot_id}/evaluations",
         status_code=201,
         response_model=Evaluation,
@@ -212,7 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """One evaluation runs at a time. A bot that crashes, times out or answers wrong still gives `201`;
         look at each case's `status`."""
         if body and body.suites:
-            suites = known_suites(body.suites, ["body", "suites"])
+            suites = [name for name in SUITE_NAMES if name in body.suites]
         else:
             suites = list(SUITE_NAMES)
         try:
@@ -224,9 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers={"Retry-After": str(settings.retry_after_s)},
             )
         if evaluation is None:
-            if store.get_bot(bot_id) is None:
-                raise HTTPException(404, "Bot not found")
-            raise HTTPException(404, "A suite was deleted during the run")
+            raise HTTPException(404, "Bot not found")
         response.headers["Location"] = f"/evaluations/{evaluation.id}"
         return evaluation
 
@@ -260,13 +164,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         wanted = None
         if suites:
             asked = [name.strip() for name in suites.split(",") if name.strip()]
-            wanted = known_suites(asked, ["query", "suites"])
+            unknown = [name for name in asked if name not in SUITE_NAMES]
+            if unknown:
+                names = ", ".join(SUITE_NAMES[:-1]) + " or " + SUITE_NAMES[-1]
+                problem = f"unknown suite {unknown[0]!r}; use {names}"
+                raise HTTPException(422, [{"type": "value_error", "loc": ["query", "suites"], "msg": problem}])
+            wanted = [name for name in SUITE_NAMES if name in asked]
         rows = store.evaluation_rows(wanted, bot_id)
         if "text/html" in request.headers.get("accept", ""):
-            suite_names = store.suite_names()
             if v == 2:
-                return HTMLResponse(pages.evaluations_v2(rows, wanted, bot_id, suite_names))
-            return HTMLResponse(pages.evaluations_v1(rows, wanted, bot_id, suite_names))
+                return HTMLResponse(pages.evaluations_v2(rows, wanted, bot_id))
+            return HTMLResponse(pages.evaluations_v1(rows, wanted, bot_id))
         return rows
 
     @app.get(
