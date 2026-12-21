@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Add your own data as a suite on the running server: POST /suites.
 #
-#   ./add_suite.sh                        # the suite "uniq" from ~/Desktop/inputs_uniq.txt
-#   ./add_suite.sh mine ~/my_inputs.txt   # another name and file
+#   ./add_suite.sh                        # the suite "uniq" from ./client_data/inputs_uniq.txt
+#   ./add_suite.sh mine ./client_data/my_inputs.txt   # another name and file
 #   PORT=9000 ./add_suite.sh              # another port
 #
 # The file has one case on each line: integers with commas between them, no spaces.
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 NAME="${1:-uniq}"
-FILE="${2:-$HOME/Desktop/inputs_uniq.txt}"
+FILE="${2:-./client_data/inputs_uniq.txt}"
 PORT="${PORT:-8000}"
 URL="http://127.0.0.1:${PORT}"
 
