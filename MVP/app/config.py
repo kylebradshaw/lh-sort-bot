@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# The built-in suites, one file each in the data folder. Users add more with POST /suites.
 SUITE_NAMES = ("small", "medium", "large")
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -22,6 +23,8 @@ class Settings:
         default_factory=lambda: tuple(_env("SORTBOT_ALLOWED_HOSTS", "localhost,127.0.0.1").split(","))
     )
     max_source_bytes: int = 100_000
+    max_suite_lines: int = 100
+    max_suite_values: int = 1_000_000
     memory_limit_mb: int = 1_024
     max_output_bytes: int = 16_000_000
     stderr_tail_chars: int = 500
