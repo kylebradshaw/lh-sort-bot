@@ -42,11 +42,14 @@ def link(label: str, v: int, suites: list[str] | None, bot_id: int | None, curre
     return f'<a{css} href="/evaluations?{urlencode(params)}">{html.escape(label)}</a>'
 
 
-def page(title: str, v: int, suites: list[str] | None, bot_id: int | None, body: str) -> str:
-    """The shared frame: title, the links that change the view and the filters, then the body."""
+def page(title: str, v: int, suites: list[str] | None, bot_id: int | None, suite_names: list[str], body: str) -> str:
+    """The shared frame: title, the links that change the view and the filters, then the body.
+
+    suite_names is every suite in the store: the built-in ones, then the users' suites.
+    """
     views = link("Ranking (v=1)", 1, suites, bot_id, v == 1) + link("Bot by suite (v=2)", 2, suites, bot_id, v == 2)
     filters = link("all suites", v, None, bot_id, suites is None)
-    for choice in [[name] for name in SUITE_NAMES] + [list(SUITE_NAMES)]:
+    for choice in [[name] for name in suite_names] + [list(SUITE_NAMES)]:
         filters += link(",".join(choice), v, choice, bot_id, suites == choice)
     if bot_id is not None:
         filters += link(f"bot {bot_id} only: show every bot", v, suites, None)
@@ -93,7 +96,7 @@ def not_ok(row: EvaluationRow) -> str:
     return ", ".join(parts)
 
 
-def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: int | None) -> str:
+def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: int | None, suite_names: list[str]) -> str:
     """Ranking: one table for each set of suites, best score first."""
     groups: dict[tuple, list[EvaluationRow]] = {}
     for row in rows:
@@ -101,7 +104,7 @@ def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
 
     body = ""
     for group_suites, group in groups.items():
-        body += f"<h2>Suites: {', '.join(group_suites)}</h2>"
+        body += f"<h2>Suites: {html.escape(', '.join(group_suites))}</h2>"
         body += (
             "<table><tr><th>Rank</th><th>Bot</th><th>Version</th><th>Evaluation</th><th>Score</th>"
             "<th>Time (ms)</th><th>Passed</th><th>Not ok</th><th>Run at (UTC)</th></tr>"
@@ -126,10 +129,10 @@ def evaluations_v1(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
         body += "</table>"
     if not rows:
         body = "<p>No evaluations match. Run ./seed.sh, or POST /bots/{id}/evaluations.</p>"
-    return page("Evaluations: ranking", 1, suites, bot_id, body)
+    return page("Evaluations: ranking", 1, suites, bot_id, suite_names, body)
 
 
-def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: int | None) -> str:
+def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: int | None, suite_names: list[str]) -> str:
     """Bot by suite: one row for each bot, one column for each suite, the bot's best score in each cell."""
     latest: dict[int, EvaluationRow] = {}  # bot id -> its newest evaluation in the list
     best: dict[tuple[int, str], EvaluationRow] = {}  # (bot id, suite) -> the evaluation with the best suite score
@@ -149,11 +152,11 @@ def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
         if suite not in lowest or score < lowest[suite]:
             lowest[suite] = score
 
-    body = "<table><tr><th>Bot</th>" + "".join(f"<th>{suite}</th>" for suite in SUITE_NAMES) + "</tr>"
+    body = "<table><tr><th>Bot</th>" + "".join(f"<th>{html.escape(suite)}</th>" for suite in suite_names) + "</tr>"
     for one_bot_id, newest in latest.items():
         bot = link(f"{newest.bot_name} (bot {one_bot_id})", 1, suites, one_bot_id)
         body += f"<tr><td>{with_source(bot, newest)}</td>"
-        for suite in SUITE_NAMES:
+        for suite in suite_names:
             key = (one_bot_id, suite)
             if key in best:
                 row = best[key]
@@ -172,4 +175,4 @@ def evaluations_v2(rows: list[EvaluationRow], suites: list[str] | None, bot_id: 
     )
     if not rows:
         body = "<p>No evaluations match. Run ./seed.sh, or POST /bots/{id}/evaluations.</p>"
-    return page("Evaluations: bot by suite", 2, suites, bot_id, body)
+    return page("Evaluations: bot by suite", 2, suites, bot_id, suite_names, body)
