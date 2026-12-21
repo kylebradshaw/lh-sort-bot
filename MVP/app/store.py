@@ -86,15 +86,20 @@ class Store:
             self._evaluation_sources = {k: v for k, v in self._evaluation_sources.items() if k in self._evaluations}
             return True
 
-    def add_suite(self, name: str, cases: list[Case], token_hash: str | None = None) -> SuiteInfo | None:
+    def add_suite(
+        self, name: str, cases: list[Case], token_hash: str | None = None, filename: str | None = None
+    ) -> SuiteInfo | None:
         """Store a suite and its cases. Returns None if the name is taken.
 
-        A built-in suite has no token hash, so nobody can delete it.
+        A built-in suite has no token hash, so nobody can delete it. filename is the file in the
+        data folder that the cases came from, or None when the lines came in the request.
         """
         with self._lock:
             if name in self._suites:
                 return None
-            suite = SuiteInfo(name=name, builtin=token_hash is None, cases=len(cases), created_at=_now())
+            suite = SuiteInfo(
+                name=name, filename=filename, builtin=token_hash is None, cases=len(cases), created_at=_now()
+            )
             self._suites[name] = suite
             self._suite_cases[name] = cases
             if token_hash is not None:
