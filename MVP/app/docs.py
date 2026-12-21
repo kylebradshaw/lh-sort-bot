@@ -24,6 +24,9 @@ A bot is Python source that defines `sort(arr)` and returns the sorted list. Cre
 `POST /bots`, keep the `edit_token` from the response, then run it with
 `POST /bots/{bot_id}/evaluations`.
 
+The inputs are in suites. `small`, `medium` and `large` are built in. Add your own with `POST /suites`,
+then name it in the `suites` of an evaluation and in the `suites` filter of `/evaluations`.
+
 Each input case ends as `ok`, `wrong_output`, `error`, `timeout` or `skipped`. The `score` is the
 geometric mean of the bot's time divided by the time of Python's built-in `sorted()`: 1.0 matches
 `sorted()`, and lower is better. It is `null` unless every case passed.
@@ -36,17 +39,20 @@ Every response carries an `X-Request-ID` header that matches a line in the serve
 
 TAGS = [
     {"name": "bots", "description": "Create, read, update and delete sort bots."},
+    {"name": "suites", "description": "Create, read and delete your own input suites. The built-in suites are read-only."},
     {"name": "evaluations", "description": "Run a bot against the input suites and read the results."},
     {"name": "service", "description": "Service status."},
 ]
 
 # Error responses, for the `responses=` argument of a route. FastAPI adds 422 by itself.
-NOT_FOUND = {404: {"model": Error, "description": "The bot or evaluation does not exist"}}
+NOT_FOUND = {404: {"model": Error, "description": "The bot, suite or evaluation does not exist"}}
 OWNER_ONLY = {
     401: {"model": Error, "description": "No bearer token was sent"},
     403: {"model": Error, "description": "The token is not this bot's edit token"},
     **NOT_FOUND,
 }
+SUITE_EXISTS = {409: {"model": Error, "description": "A suite with this name exists"}}
+BUILTIN_SUITE = {403: {"model": Error, "description": "A built-in suite cannot be deleted"}, **NOT_FOUND}
 EVALUATOR_BUSY = {
     503: {"model": Error, "description": "Another evaluation is running; see the Retry-After header"},
     **NOT_FOUND,

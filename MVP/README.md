@@ -35,7 +35,7 @@ uvicorn app.main:create_app --factory
 
 Run one worker only (the default). The bot store and the evaluation lock live in the memory of one process.
 
-Run the tests (48 tests, about 6 seconds):
+Run the tests (57 tests, about 10 seconds):
 
 ```bash
 .venv/bin/pytest -q
@@ -202,13 +202,17 @@ The page sends its test requests to the address you opened it on. Section 3 says
 | `GET` | `/bots/{id}` | none | no | `200` |
 | `PUT` | `/bots/{id}` | `{name?, source}` | yes | `200` |
 | `DELETE` | `/bots/{id}` | none | yes | `204` |
+| `POST` | `/suites` | `{name, lines}` | no | `201`, with `Location` |
+| `GET` | `/suites` | none | no | `200` |
+| `GET` | `/suites/{name}` | none | no | `200` |
+| `DELETE` | `/suites/{name}` | none | no | `204` |
 | `POST` | `/bots/{id}/evaluations` | `{suites?}` | no | `201`, with `Location` |
 | `GET` | `/bots/{id}/evaluations` | none | no | `200` |
 | `GET` | `/evaluations` | none; query `v`, `suites`, `bot_id` | no | `200`, JSON or a page |
 | `GET` | `/evaluations/{id}` | none | no | `200` |
 | `GET` | `/health` | none | no | `200` |
 
-Every response carries `X-Request-ID` and four security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Both `201` responses carry a `Location` header with the path of the new resource. The list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three suites.
+Every response carries `X-Request-ID` and four security headers: `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Every `201` response carries a `Location` header with the path of the new resource. The list routes return every item, oldest first. A request body with a field the API does not know is refused with `422`, so a typo such as `suite` for `suites` fails at once and does not run all three built-in suites.
 
 ### OpenAPI document and interactive documentation
 
@@ -239,7 +243,7 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 
 | Situation | Response |
 | --- | --- |
-| Missing bot or evaluation | `404` |
+| Missing bot, suite or evaluation | `404` |
 | `PUT` or `DELETE` with no bearer token | `401` with `WWW-Authenticate: Bearer` |
 | `PUT` or `DELETE` with the wrong token | `403` |
 | Bad body, unknown body field, unknown suite, non-integer id, `v` other than 1 or 2 | `422` |
@@ -247,6 +251,11 @@ The Scalar page loads one script from the jsDelivr CDN, so it needs internet acc
 | Bot crashes, times out, hits a resource limit or returns a wrong answer | Still `201`; recorded in the case `status` |
 | Another evaluation is running | `503` with `Retry-After: 5` |
 | Bot deleted while its evaluation runs | `404`; the result is discarded |
+| Suite deleted while an evaluation runs it | `404`; the result is discarded |
+| Suite `lines` that are not integers with commas between them, more than 100 lines, or more than 1,000,000 integers | `422` with the reason |
+| Suite `name` that is not lowercase letters, digits, `_` and `-`, or is longer than 40 characters | `422` |
+| Suite `name` that exists, built-in names included | `409` |
+| `DELETE` of `small`, `medium` or `large` | `403` |
 | `Host` header not in the allow-list | `400` with the plain-text body `Invalid host header`; this is the only error that is not JSON, because Starlette's `TrustedHostMiddleware` writes it |
 | `Origin` header that is not this server's own origin (scheme, host and port) | `403` |
 | Unhandled server error | `500` with `request_id`; the traceback goes to the log only |
@@ -325,9 +334,70 @@ jq -n --rawfile source examples/merge.py '{source: $source}' \
 
 Without the token the answer is `401` `{"detail": "Edit token required"}`. With a wrong token it is `403` `{"detail": "Wrong edit token for this bot"}`.
 
+### Suites
+
+A suite is a named list of input cases. `small`, `medium` and `large` are built in and come from the files in `data/`. You can add your own. A suite of your own lives in memory, as the bots do, so it is gone after a restart.
+
+`POST /suites` creates one. `name` is the name that you later pass in `suites`: lowercase letters, digits, `_` and `-`, at most 40 characters, and not the name of a suite that exists. `lines` is a list of one or more strings. Each string is one case: integers with commas between them and no spaces. A suite holds at most 100 lines and 1,000,000 integers, and each integer has at most 18 digits. The response has `location: /suites/mine` in the headers:
+
+```bash
+curl -s -X POST localhost:8000/suites \
+  -H 'Content-Type: application/json' -d '{"name": "mine", "lines": ["3,1,2", "10,-4,7,0,7"]}'
+```
+
+```json
+{"name": "mine", "builtin": false, "cases": 2, "created_at": "2026-12-21T18:13:14.781346Z", "lines": ["3,1,2", "10,-4,7,0,7"]}
+```
+
+To send a file that has one case on each line, let `jq` build the body:
+
+```bash
+jq -Rn --arg name mine '{name: $name, lines: [inputs | select(length > 0)]}' my_inputs.txt \
+  | curl -s -X POST localhost:8000/suites -H 'Content-Type: application/json' -d @-
+```
+
+`GET /suites` lists every suite without its lines: the built-in suites first, then your own, oldest first. `GET /suites/{name}` returns one suite with its lines. The built-in `large` suite is about 12 MB.
+
+```bash
+curl -s localhost:8000/suites | jq -c '.[]'
+```
+
+```json
+{"name":"small","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221265Z"}
+{"name":"medium","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221881Z"}
+{"name":"large","builtin":true,"cases":19,"created_at":"2026-12-21T18:13:12.221889Z"}
+{"name":"mine","builtin":false,"cases":2,"created_at":"2026-12-21T18:13:14.781346Z"}
+```
+
+`DELETE /suites/{name}` deletes a suite of your own and every evaluation that ran it, and returns `204`. It needs no token. A built-in suite cannot be deleted.
+
+To use the suite, name it in the body of an evaluation, alone or with other suites. To see only its results, open `http://127.0.0.1:8000/evaluations?suites=mine` or select **mine** in the **Suites** links of the page.
+
+```bash
+curl -s -X POST localhost:8000/bots/1/evaluations \
+  -H 'Content-Type: application/json' -d '{"suites": ["mine"]}' | jq -c '.summary.by_suite'
+curl -s 'localhost:8000/evaluations?suites=mine' | jq -c '.[] | [.id, .suites, .summary.score]'
+```
+
+```json
+{"mine":{"cases":2,"passed":2,"time_ms":0.002,"score":9.166}}
+[1,["mine"],9.166]
+```
+
+The score is high because these two inputs sort in less than a microsecond; see the known limits of the measurement in section 4.
+
+A name that exists, a line that is not integers with commas, a bad name and a delete of a built-in suite give these answers:
+
+```json
+{"detail": "A suite named 'mine' exists"}
+{"detail": [{"type": "value_error", "loc": ["body", "lines"], "msg": "line 1 is not integers separated by commas, such as 3,1,2"}]}
+{"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "name"], "msg": "String should match pattern '^[a-z0-9][a-z0-9_-]*$'"}]}
+{"detail": "A built-in suite cannot be deleted"}
+```
+
 ### Evaluate a bot
 
-`POST /bots/{id}/evaluations`. The body is optional. `suites` is a list of `small`, `medium` and `large`; the default is all three. The request waits until the run ends and returns the full evaluation, with `location: /evaluations/1` in the headers. `results` has one entry per input line (two shown here):
+`POST /bots/{id}/evaluations`. The body is optional. `suites` is a list of suite names: `small`, `medium`, `large` or a suite of your own. The default is the three built-in suites. The suites always run in the order of `GET /suites`, whatever order you send. The request waits until the run ends and returns the full evaluation, with `location: /evaluations/1` in the headers. `results` has one entry per input line (two shown here):
 
 ```bash
 curl -s -X POST localhost:8000/bots/1/evaluations \
@@ -359,7 +429,7 @@ A case that fails says why. These come from `examples/bubble.py` and `examples/b
 An unknown suite is a `422`, a misspelled field is a `422`, and a second evaluation while one runs is a `503`:
 
 ```json
-{"detail": [{"type": "literal_error", "loc": ["body", "suites", 0], "msg": "Input should be 'small', 'medium' or 'large'"}]}
+{"detail": [{"type": "value_error", "loc": ["body", "suites"], "msg": "unknown suite 'huge'; use small, medium or large"}]}
 ```
 
 ```json
@@ -383,7 +453,7 @@ retry-after: 5
 
 | Query parameter | Meaning |
 | --- | --- |
-| `suites` | Keep the evaluations that ran exactly these suites: `suites=small`, `suites=small,medium` or `suites=small,medium,large`. The order does not matter. A score is only comparable over the same inputs, so an evaluation over all three suites is not in `suites=small`. |
+| `suites` | Keep the evaluations that ran exactly these suites: `suites=small`, `suites=small,medium`, `suites=small,medium,large` or a suite of your own such as `suites=mine`. The order does not matter. A score is only comparable over the same inputs, so an evaluation over all three suites is not in `suites=small`. |
 | `bot_id` | Keep one bot's evaluations, to see its runs side by side. A bot with no evaluations, or an unknown id, gives an empty list. |
 | `v` | Which page a browser gets: `1` (the default) or `2`. It does not change the JSON. |
 
@@ -536,18 +606,17 @@ Peak memory is the next metric to add after time. The change is small: the harne
 
 ### Data sets
 
-A data set is a suite: one file, `data/inputs_<name>.txt`, with one case on each line.
+A data set is a suite. A built-in suite is one file, `data/inputs_<name>.txt`, with one case on each line. A user adds a suite at run time with `POST /suites`; see [Suites](#suites).
 
 **Compare across data sets.** Each evaluation has a score for each suite in `summary.by_suite`, and the `v=2` page of `GET /evaluations` shows each bot's best score on each suite in one table. The JSON API does not rank across data sets yet. The `suites` filter keeps evaluations that ran exactly those suites, so an evaluation over all three suites is not in `suites=small`, although it holds a small-suite score. The total `score` of two evaluations over different suites cannot be compared. The fix is a filter such as `covers=small` that keeps every evaluation with a score for that suite and sorts by it. The page code already has this logic. Each case result also has `size` and `time_ms`, so a curve of time against input size needs no new data.
 
-**Add a data set.** Add the file, then add the name in three places:
+**Add a built-in data set.** Add the file, then add the name in two places:
 
 1. `data/inputs_huge.txt`: one case on each line, integers with commas between them.
 2. `SUITE_NAMES` in `app/config.py`.
-3. `SuiteName` in `app/models.py`.
-4. `SUITES` in `app/fillup.py`.
+3. `SUITES` in `app/fillup.py`.
 
-Then run `python -m app.export_openapi` and update the tests that count suites or cases. The loader, the baselines, the evaluator, the scores, the `suites` filter and both pages read the names from `SUITE_NAMES` and need no change. A test fails when the three places do not agree. I checked this with a fourth suite on 2026-12-20. A data set that a user uploads at run time is a larger change: the suite becomes a resource with its own routes.
+Then run `python -m app.export_openapi` and update the tests that count suites or cases. The loader puts every suite in the store at startup. The evaluator, the scores, the `suites` filter and both pages read the names from the store and need no change. A test fails when the two places do not agree.
 
 [docs/data-model.md](docs/data-model.md#data-sets) has the details and a diagram.
 
@@ -614,10 +683,10 @@ Two edge cases changed the code. A JSON body with a lone surrogate (`"\ud800"`) 
 ```text
 app/
   main.py           routes only; handlers call the store or the evaluator
-  models.py         Pydantic models and the source check
-  store.py          in-memory Store with its lock, id counters, name generator
+  models.py         Pydantic models, the source check and the check on suite lines
+  store.py          in-memory Store with its lock: bots, suites with their cases, evaluations, id counters, name generator
   auth.py           edit token: create, hash, verify; the require_owner dependency; the local-only guard; the security headers
-  suite.py          input files, expected output, sorted() baselines
+  suite.py          builds the cases of a suite (expected output, sorted() baselines); reads the built-in input files
   evaluator.py      evaluation lock, run loop, harness call, status mapping, score
   harness.py        the only code that runs in the bot's process
   observability.py  logging, request-id middleware, 422 and 500 handlers
@@ -627,13 +696,13 @@ app/
   seed.py           loads the example bots into a running server
   fillup.py         runs every seeded bot on all three suites, for more test data
   config.py         Settings dataclass; the environment sets the defaults
-data/               the three input files
+data/               the three input files of the built-in suites
 examples/           eleven example bots; section 2 lists them
 start.sh            starts the development server; x or Ctrl+C stops it
 seed.sh             loads the example bots and their evaluations; safe to run again
 fillup.sh           adds an evaluation over all three suites for each seeded bot
 docs/               openapi.json (exported OpenAPI document), scalar.png, data-model.md (the data model, with data-model and data-sets as .excalidraw and .svg), api.excalidraw and api.svg, first-run-flow.excalidraw and bot-and-evaluation-flow.excalidraw (open at excalidraw.com), ai-skills.md (the AI skills used)
-tests/              48 tests through the HTTP API, with real subprocesses and no mocks
+tests/              57 tests through the HTTP API, with real subprocesses and no mocks
 runs/               an evaluation saved from a real run
 ```
 

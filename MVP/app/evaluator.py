@@ -1,4 +1,4 @@
-"""Runs a bot against the suite, one subprocess per case, one evaluation at a time."""
+"""Runs a bot against the cases of the chosen suites, one subprocess per case, one evaluation at a time."""
 
 import logging
 import math
@@ -72,24 +72,24 @@ def _mismatch_reason(got: bytes, expected: bytes) -> str:
 
 
 class Evaluator:
-    def __init__(self, settings: Settings, suite: dict[str, list[Case]], store: Store) -> None:
+    def __init__(self, settings: Settings, store: Store) -> None:
         self.settings = settings
-        self.suite = suite
         self.store = store
         self.lock = threading.Lock()
         self._warned_limits: set[str] = set()
 
     def run(self, bot_id: int, suites: list[str]) -> Evaluation | None:
-        """Evaluate a bot. Returns None if the bot does not exist or was deleted during the run."""
+        """Evaluate a bot. Returns None if the bot or a suite does not exist, or was deleted during the run."""
         bot = self.store.get_bot(bot_id)  # a snapshot: a later PUT cannot change what is measured
-        if bot is None:
+        cases = self.store.suite_cases(suites)  # also a snapshot
+        if bot is None or cases is None:
             return None
         if not self.lock.acquire(blocking=False):
             raise EvaluatorBusy()
         try:
             started = time.monotonic()
             log_event("evaluation_start", bot_id=bot.id, bot_version=bot.version, suites=",".join(suites))
-            results = self._run_cases(bot.source, [case for name in suites for case in self.suite[name]])
+            results = self._run_cases(bot.source, cases)
             summary = summarize(suites, results)
             log_event(
                 "evaluation_end",

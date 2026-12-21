@@ -1,19 +1,20 @@
-"""Request and response models, plus the submit-time check on bot source."""
+"""Request and response models, plus the submit-time checks on bot source and suite lines."""
 
 import ast
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SuiteName = Literal["small", "medium", "large"]
 Status = Literal["ok", "wrong_output", "error", "timeout", "skipped"]
 STATUSES: tuple[str, ...] = ("ok", "wrong_output", "error", "timeout", "skipped")
 
 # Path parameters. The docs pages fill in the example before a test request.
 BotId = Annotated[int, Path(description="The bot's id", examples=[1])]
 EvaluationId = Annotated[int, Path(description="The evaluation's id", examples=[1])]
+SuiteNameParam = Annotated[str, Path(description="The suite's name", examples=["small"])]
 
 # Query parameters of GET /evaluations. They have no example, so the docs pages send no filter by default.
 PageVersion = Annotated[
@@ -21,7 +22,7 @@ PageVersion = Annotated[
 ]
 SuitesFilter = Annotated[
     str | None,
-    Query(description="Keep the evaluations that ran exactly these suites, comma-separated: `small` or `small,medium`"),
+    Query(description="Keep the evaluations that ran exactly these suites, comma-separated: `small`, `small,medium` or the name of your own suite"),
 ]
 BotFilter = Annotated[int | None, Query(description="Keep the evaluations of this bot")]
 
@@ -69,17 +70,45 @@ class BotCreated(Bot):
 class EvaluationIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    suites: list[SuiteName] | None = Field(
+    suites: list[str] | None = Field(
         default=None,
         min_length=1,
-        description="Which input suites to run. All three when omitted.",
+        description="Which suites to run, by name: built-in ones or your own. The three built-in suites when omitted.",
         examples=[["small"]],
     )
 
 
+class SuiteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        min_length=1,
+        max_length=40,
+        pattern="^[a-z0-9][a-z0-9_-]*$",
+        description="Unique. Lowercase letters, digits, `_` and `-`. It is the name you pass in `suites`.",
+        examples=["mine"],
+    )
+    lines: list[str] = Field(
+        min_length=1,
+        description="One case on each line: integers separated by commas",
+        examples=[["3,1,2", "10,-4,7,0,7"]],
+    )
+
+
+class SuiteInfo(BaseModel):
+    name: str
+    builtin: bool = Field(description="True for small, medium and large, which cannot be deleted")
+    cases: int = Field(description="Number of lines")
+    created_at: datetime
+
+
+class Suite(SuiteInfo):
+    lines: list[str]
+
+
 class CaseResult(BaseModel):
-    suite: SuiteName
-    line: int = Field(description="Line number of the case in the suite's input file")
+    suite: str
+    line: int = Field(description="Line number of the case in the suite's lines")
     size: int = Field(description="Number of elements in the input")
     status: Status
     time_ms: float | None = Field(description="The sort() call only, measured in the harness")
@@ -96,7 +125,7 @@ class SuiteSummary(BaseModel):
 
 
 class Summary(BaseModel):
-    suites: list[SuiteName]
+    suites: list[str]
     cases: int
     passed: int
     by_status: dict[Status, int]
@@ -104,14 +133,14 @@ class Summary(BaseModel):
     score: float | None = Field(
         description="Geometric mean of ratio: 1.0 matches sorted(), lower is better; null unless every case passed"
     )
-    by_suite: dict[SuiteName, SuiteSummary]
+    by_suite: dict[str, SuiteSummary]
 
 
 class Evaluation(BaseModel):
     id: int
     bot_id: int
     bot_version: int = Field(description="The version of the bot that this evaluation measured")
-    suites: list[SuiteName]
+    suites: list[str]
     created_at: datetime
     summary: Summary
     results: list[CaseResult]
@@ -125,7 +154,7 @@ class EvaluationRow(BaseModel):
     bot_name: str
     bot_version: int
     source: str = Field(description="The source this evaluation ran; a later PUT does not change it")
-    suites: list[SuiteName]
+    suites: list[str]
     created_at: datetime
     summary: Summary
 
@@ -154,4 +183,22 @@ def check_source(source: str, max_bytes: int) -> str | None:
         return f"source is not valid Python: {exc.msg} (line {exc.lineno})"
     except (ValueError, RecursionError, MemoryError) as exc:
         return f"source cannot be parsed: {type(exc).__name__}"
+    return None
+
+
+# One line of a suite: integers of at most 18 digits, so every value fits in 64 bits.
+SUITE_LINE = re.compile(r"-?[0-9]{1,18}(,-?[0-9]{1,18})*")
+
+
+def check_lines(lines: list[str], max_lines: int, max_values: int) -> str | None:
+    """Return why the lines of a suite are not acceptable, or None."""
+    if len(lines) > max_lines:
+        return f"a suite has at most {max_lines} lines; got {len(lines)}"
+    values = 0
+    for number, line in enumerate(lines, start=1):
+        if not SUITE_LINE.fullmatch(line.strip()):
+            return f"line {number} is not integers separated by commas, such as 3,1,2"
+        values += line.count(",") + 1
+    if values > max_values:
+        return f"a suite has at most {max_values} integers; got {values}"
     return None
