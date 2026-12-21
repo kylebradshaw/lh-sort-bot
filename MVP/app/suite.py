@@ -16,7 +16,7 @@ class Case:
     expected: bytes
     baseline_ns: int
 
-
+# Baseline sort from which all future sorts will be compared.
 def _baseline_ns(values: list[int], repeats: int) -> int:
     best = None
     for _ in range(max(repeats, 1)):

@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# New Suite add here
 SUITE_NAMES = ("small", "medium", "large")
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
